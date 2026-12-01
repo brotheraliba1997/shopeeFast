@@ -34,7 +34,7 @@ export default function SortableProducts({ products }: { products: Product[] }) 
           </select>
         </label>
       </div>
-      <ProductGrid products={sorted} />
+      <ProductGrid products={sorted} withSidebar />
     </>
   );
 }

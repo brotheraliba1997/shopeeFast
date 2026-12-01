@@ -2,6 +2,7 @@ import { adminRoute, json } from "../../../lib/server/api";
 import { connectDb } from "../../../lib/server/db";
 import { defaultBills, defaultContact } from "../../../lib/defaults";
 import { HIDDEN, SettingsModel } from "../../../lib/server/models";
+import { normalizeOrder } from "../../../lib/server/orders";
 import { RESOURCES } from "../../../lib/server/resources";
 
 // GET /api/admin/data → everything the dashboard needs, in one request.
@@ -23,7 +24,7 @@ export const GET = adminRoute(async (_req, _ctx, session) => {
     user: { email: session.email, name: session.name },
     products,
     collections,
-    orders,
+    orders: (orders as Record<string, unknown>[]).map(normalizeOrder),
     bills,
     banners,
     contact: settings?.contact ?? defaultContact(),

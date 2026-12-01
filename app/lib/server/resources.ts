@@ -22,7 +22,8 @@ export const RESOURCES: Record<string, Resource> = {
   products: { model: m(ProductModel), key: "slug", validate: asDoc(v.product), sort: { order: 1, _id: 1 }, tag: TAGS.catalog, newOrder: () => -Date.now() },
   collections: { model: m(CollectionModel), key: "slug", validate: asDoc(v.collection), sort: { order: 1, _id: 1 }, tag: TAGS.catalog, newOrder: () => Date.now() },
   banners: { model: m(BannerModel), key: "id", validate: asDoc(v.banner), sort: { order: 1, _id: 1 }, tag: TAGS.site, newOrder: () => Date.now() },
-  orders: { model: m(OrderModel), key: "id", validate: asDoc(v.order), sort: { date: -1, id: -1 } },
+  // Orders are written through app/api/admin/orders (stock + bill logic); listed from here.
+  orders: { model: m(OrderModel), key: "id", validate: () => { throw new v.ValidationError("Use /api/admin/orders"); }, sort: { date: -1, id: -1 } },
   bills: { model: m(BillModel), key: "id", validate: asDoc(v.bill), sort: { dateTime: -1, id: -1 } },
 };
 

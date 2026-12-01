@@ -140,6 +140,11 @@ function BillEditor() {
         <div>
           <Link href="/dashboard/bills" className="text-sm font-semibold text-slate-500 hover:text-slate-800">← All bills</Link>
           <h1 className="mt-1 text-2xl font-extrabold text-slate-900">{existing ? `Edit Bill ${bill.id}` : "Create Bill"}</h1>
+          {bill.orderId && (
+            <p className="mt-1 text-sm text-slate-600">
+              Generated from order <Link href="/dashboard/orders" className="font-semibold text-blue-800 hover:underline">{bill.orderId}</Link>. Products and status follow the order; discount, delivery, advance and payment are set here.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-3">
           <button className={btn.secondary} onClick={() => setSettingsOpen(true)}>⚙ Company Details</button>

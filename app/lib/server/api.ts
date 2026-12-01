@@ -2,7 +2,9 @@ import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE, verifySession, type SessionPayload } from "../session";
+import { CloudinaryNotConfiguredError } from "./cloudinary";
 import { DbNotConfiguredError } from "./db";
+import { NotFoundError } from "./orders";
 import { ValidationError } from "./validate";
 
 export const json = (data: unknown, status = 200) => NextResponse.json(data, { status });
@@ -29,7 +31,8 @@ export function adminRoute<C>(handler: (req: Request, ctx: C, session: SessionPa
 export function handleError(err: unknown) {
   unstable_rethrow(err); // let Next.js internal signals (prerender / dynamic bailout) pass through
   if (err instanceof ValidationError) return fail(err.message, 400);
-  if (err instanceof DbNotConfiguredError) return fail(err.message, 503);
+  if (err instanceof NotFoundError) return fail("Not found — it may have been deleted", 404);
+  if (err instanceof DbNotConfiguredError || err instanceof CloudinaryNotConfiguredError) return fail(err.message, 503);
   if (err && typeof err === "object" && "code" in err && (err as { code: unknown }).code === 11000) {
     return fail("This ID / URL is already used", 409);
   }

@@ -100,7 +100,14 @@ export default function BillsPage() {
                   const { date, time } = splitDateTime(b.dateTime);
                   return (
                     <tr key={b.id} className="hover:bg-slate-50">
-                      <td className="px-5 py-3 font-semibold text-slate-900">{b.id}</td>
+                      <td className="px-5 py-3">
+                        <p className="font-semibold text-slate-900">{b.id}</p>
+                        {b.orderId && (
+                          <Link href="/dashboard/orders" className="text-xs font-semibold text-blue-800 hover:underline">
+                            Order {b.orderId}
+                          </Link>
+                        )}
+                      </td>
                       <td className="px-5 py-3 text-slate-600">{date}<br /><span className="text-xs">{time}</span></td>
                       <td className="px-5 py-3">
                         <p className="font-semibold text-slate-900">{b.customer.name}</p>
@@ -134,7 +141,7 @@ export default function BillsPage() {
                         <button
                           onClick={() => {
                             const id = nextBillId();
-                            saveBill({ ...b, id, status: "Pending", payment: "Unpaid", advance: 0 });
+                            saveBill({ ...b, id, orderId: undefined, status: "Pending", payment: "Unpaid", advance: 0 });
                             flash(`Copied as ${id}`);
                           }}
                           className={`${btn.icon} text-slate-600`}

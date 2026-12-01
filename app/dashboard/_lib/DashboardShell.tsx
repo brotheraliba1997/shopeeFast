@@ -30,7 +30,8 @@ export default function DashboardShell({ children }: { children: React.ReactNode
 function ShellLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { user: session } = useStore();
+  const { user: session, orders } = useStore();
+  const pendingOrders = orders.filter((o) => o.status === "Pending").length;
   const [menuOpen, setMenuOpen] = useState(false);
 
   const logout = async () => {
@@ -67,6 +68,11 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <span>{n.icon}</span> {n.label}
+                {n.href === "/dashboard/orders" && pendingOrders > 0 && (
+                  <span className="ml-auto rounded-full bg-orange-500 px-2 py-0.5 text-[11px] font-bold text-white" title="Pending orders">
+                    {pendingOrders}
+                  </span>
+                )}
               </Link>
             ))}
           </nav>

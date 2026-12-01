@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ALL_PRODUCTS_SLUG } from "../data/catalog";
+import CartButton from "./cart/CartButton";
 import { navMenu as baseMenu } from "../data/home";
 
 export default function Header({
@@ -72,12 +73,7 @@ export default function Header({
           </div>
           <Link href="/login" className="hidden sm:block hover:text-blue-800">👤 Sign In</Link>
           <a href="#" className="hidden sm:block hover:text-blue-800">♡ Wishlist</a>
-          <a href="#" className="relative hover:text-blue-800">
-            🛒 Cart
-            <span className="absolute -right-3 -top-2 rounded-full bg-orange-500 px-1.5 text-[10px] font-bold text-white">
-              0
-            </span>
-          </a>
+          <CartButton />
         </div>
       </div>
 

@@ -1,6 +1,6 @@
 import { adminRoute, fail, json, readJson } from "../../../../lib/server/api";
 import { connectDb } from "../../../../lib/server/db";
-import { ProductModel } from "../../../../lib/server/models";
+import { OrderModel, ProductModel } from "../../../../lib/server/models";
 import { refresh, RESOURCES, toUpdate } from "../../../../lib/server/resources";
 
 type Ctx = RouteContext<"/api/admin/[resource]/[key]">;
@@ -36,6 +36,10 @@ export const DELETE = adminRoute<Ctx>(async (_req, ctx) => {
   if (res.deletedCount === 0) return fail("Not found", 404);
   if (resource === "collections") {
     await ProductModel.updateMany({ collections: key }, { $pull: { collections: key } });
+  }
+  if (resource === "bills") {
+    // The order can get a new bill again ("Generate Bill").
+    await OrderModel.updateMany({ billId: key }, { $unset: { billId: "" } });
   }
   refresh(r.tag);
   return json({ ok: true });

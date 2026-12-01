@@ -16,6 +16,7 @@ const ProductSchema = new Schema<Product & { order: number }>(
     images: [String],
     description: String,
     features: [String],
+    stock: Number, // not set = not tracked
     order: { type: Number, default: 0 },
   },
   opts,
@@ -27,6 +28,7 @@ const CollectionSchema = new Schema<Collection & { order: number }>(
     name: { type: String, required: true },
     icon: { type: String, default: "🗂️" },
     description: { type: String, default: "" },
+    images: [String],
     order: { type: Number, default: 0 },
   },
   opts,
@@ -38,13 +40,13 @@ const OrderSchema = new Schema<Order>(
     customer: String,
     phone: String,
     city: String,
-    productSlug: String,
-    productName: String,
-    qty: Number,
-    price: Number,
-    status: String,
+    address: String,
+    items: [{ _id: false, productSlug: String, name: String, qty: Number, price: Number }],
+    status: { type: String, index: true },
     date: { type: String, index: true },
     notes: String,
+    source: { type: String, default: "admin" },
+    billId: String,
   },
   opts,
 );
@@ -62,9 +64,13 @@ const BillSchema = new Schema<Bill>(
     status: String,
     payment: String,
     notes: String,
+    orderId: { type: String, index: true },
   },
   opts,
 );
+
+// Sequence numbers for order / bill IDs: { _id: "order" | "bill", seq: number }.
+const CounterSchema = new Schema<{ _id: string; seq: number }>({ _id: String, seq: Number }, { versionKey: false });
 
 const BannerSchema = new Schema<Banner & { order: number }>(
   {
@@ -99,9 +105,12 @@ const AdminSchema = new Schema<AdminDoc>(
   opts,
 );
 
-// Re-use compiled models during hot reload.
-const model = <T,>(name: string, schema: Schema<T>) =>
-  (mongoose.models[name] as Model<T>) ?? mongoose.model<T>(name, schema);
+// Always (re)compile with the current schema. Re-using a model compiled earlier (e.g. before
+// a hot reload in development) would silently drop fields that were added to the schema since.
+const model = <T,>(name: string, schema: Schema<T>): Model<T> => {
+  if (mongoose.models[name]) mongoose.deleteModel(name);
+  return mongoose.model<T>(name, schema);
+};
 
 export const ProductModel = model("Product", ProductSchema);
 export const CollectionModel = model("Collection", CollectionSchema);
@@ -110,6 +119,7 @@ export const BillModel = model("Bill", BillSchema);
 export const BannerModel = model("Banner", BannerSchema);
 export const SettingsModel = model("Settings", SettingsSchema);
 export const AdminModel = model("Admin", AdminSchema);
+export const CounterModel = model("Counter", CounterSchema);
 
 // Fields hidden from API/store output.
 export const HIDDEN = { _id: 0, order: 0, createdAt: 0, updatedAt: 0 } as const;

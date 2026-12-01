@@ -17,9 +17,13 @@ export function SectionTitle({ title, viewAllHref }: { title: string; viewAllHre
   );
 }
 
-export function ProductGrid({ products }: { products: Product[] }) {
+// Full width (home page): 6 per row on desktop. "withSidebar" (collection pages): up to 5.
+export function ProductGrid({ products, withSidebar = false }: { products: Product[]; withSidebar?: boolean }) {
+  const cols = withSidebar
+    ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+    : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6";
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+    <div className={`grid gap-3 sm:gap-4 ${cols}`}>
       {products.map((p) => (
         <ProductCard key={p.slug} product={p} />
       ))}

@@ -2,7 +2,9 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { formatPrice, type Product } from "../../data/catalog";
+import { formatPrice, productImages, type Product } from "../../data/catalog";
+import { cloudinaryUrl } from "../../lib/images";
+import ImageUploader from "../_lib/ImageUploader";
 import { slugify, useStore } from "../_lib/store";
 import { btn, Card, ConfirmDialog, EmptyState, Field, inputCls, Modal, PageHeader } from "../_lib/ui";
 
@@ -11,22 +13,24 @@ type Form = {
   slug: string;
   price: string;
   minQty: string;
+  stock: string; // empty = not tracked
   icon: string;
   collection: string;
-  image: string;
+  images: string[]; // first = main image
   description: string;
 };
 
-const emptyForm: Form = { name: "", slug: "", price: "", minQty: "", icon: "📦", collection: "", image: "", description: "" };
+const emptyForm: Form = { name: "", slug: "", price: "", minQty: "", stock: "", icon: "📦", collection: "", images: [], description: "" };
 
 const toForm = (p: Product): Form => ({
   name: p.name,
   slug: p.slug,
   price: String(p.price),
   minQty: p.minQty ? String(p.minQty) : "",
+  stock: p.stock == null ? "" : String(p.stock),
   icon: p.icon,
   collection: p.collections[0] ?? "",
-  image: p.image ?? "",
+  images: productImages(p),
   description: p.description ?? "",
 });
 
@@ -43,6 +47,7 @@ function ProductsPageInner() {
   const [toDelete, setToDelete] = useState<Product | null>(null);
   const [toast, setToast] = useState("");
   const [openedFromQuery, setOpenedFromQuery] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -70,18 +75,21 @@ function ProductsPageInner() {
   }
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) =>
-    setForm((f) => ({ ...f, [k]: v, ...(k === "name" && !slugTouched ? { slug: slugify(v) } : {}) }));
+    setForm((f) => ({ ...f, [k]: v, ...(k === "name" && !slugTouched ? { slug: slugify(String(v)) } : {}) }));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploading) return; // wait until images finish uploading
     const errs: typeof errors = {};
     const price = Number(form.price);
     const minQty = form.minQty ? Number(form.minQty) : undefined;
+    const stock = form.stock.trim() === "" ? undefined : Number(form.stock);
     if (!form.name.trim()) errs.name = "Name is required";
     if (!form.slug.trim()) errs.slug = "URL is required";
     else if (products.some((p) => p.slug === form.slug && p.slug !== editing)) errs.slug = "This URL is already used";
     if (!form.price || !(price > 0)) errs.price = "Enter a valid price";
     if (minQty !== undefined && !(minQty >= 1)) errs.minQty = "Must be 1 or more";
+    if (stock !== undefined && !(Number.isInteger(stock) && stock >= 0)) errs.stock = "Enter 0 or more (whole number)";
     if (!form.collection) errs.collection = "Choose a collection";
     setErrors(errs);
     if (Object.keys(errs).length) return;
@@ -94,9 +102,11 @@ function ProductsPageInner() {
         name: form.name.trim(),
         price,
         minQty,
+        stock,
         icon: form.icon || "📦",
         collections: [form.collection],
-        image: form.image.trim() || undefined,
+        image: form.images[0],
+        images: form.images.length > 1 ? form.images.slice(1) : undefined,
         description: form.description.trim() || undefined,
       },
       editing || undefined,
@@ -147,6 +157,7 @@ function ProductsPageInner() {
                   <th className="px-5 py-3">Collection</th>
                   <th className="px-5 py-3">Price</th>
                   <th className="px-5 py-3">Min Qty</th>
+                  <th className="px-5 py-3">Stock</th>
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -155,7 +166,10 @@ function ProductsPageInner() {
                   <tr key={p.slug} className="hover:bg-slate-50">
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-3">
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-xl">{p.icon}</span>
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-blue-50 text-xl">
+                          {/* eslint-disable-next-line @next/next/no-img-element -- small admin thumbnail */}
+                          {p.image ? <img src={cloudinaryUrl(p.image, 120)} alt="" className="h-full w-full object-contain" /> : p.icon}
+                        </span>
                         <div>
                           <p className="font-semibold text-slate-900">{p.name}</p>
                           <p className="text-xs text-slate-400">/products/{p.slug}</p>
@@ -165,6 +179,15 @@ function ProductsPageInner() {
                     <td className="px-5 py-3 text-slate-600">{collectionName(p.collections[0])}</td>
                     <td className="px-5 py-3 font-semibold text-slate-900">{formatPrice(p.price)}</td>
                     <td className="px-5 py-3 text-slate-600">{p.minQty ?? "—"}</td>
+                    <td className="px-5 py-3">
+                      {p.stock == null ? (
+                        <span className="text-xs text-slate-400">Not tracked</span>
+                      ) : (
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${p.stock === 0 ? "bg-red-100 text-red-700" : p.stock <= Math.max(5, p.minQty ?? 0) ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}>
+                          {p.stock === 0 ? "Out of stock" : p.stock}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-5 py-3 text-right whitespace-nowrap">
                       <a href={`/products/${p.slug}`} target="_blank" className={`${btn.icon} text-slate-600`}>View</a>
                       <button onClick={() => openEdit(p)} className={`${btn.icon} text-blue-800`}>Edit</button>
@@ -187,8 +210,8 @@ function ProductsPageInner() {
         footer={
           <>
             <button className={btn.secondary} onClick={close}>Cancel</button>
-            <button className={btn.primary} type="submit" form="product-form">
-              {editing ? "Save Changes" : "Add Product"}
+            <button className={btn.primary} type="submit" form="product-form" disabled={uploading}>
+              {uploading ? "Uploading images..." : editing ? "Save Changes" : "Add Product"}
             </button>
           </>
         }
@@ -214,6 +237,9 @@ function ProductsPageInner() {
           <Field label="Price (Rs.) *" error={errors.price}>
             <input type="number" min="0" className={inputCls} value={form.price} onChange={(e) => set("price", e.target.value)} />
           </Field>
+          <Field label="Stock (pieces)" error={errors.stock} hint="Leave empty to not track stock. Orders reduce it automatically.">
+            <input type="number" min="0" className={inputCls} value={form.stock} onChange={(e) => set("stock", e.target.value)} placeholder="e.g. 100" />
+          </Field>
           <Field label="Minimum quantity" error={errors.minQty} hint="Leave empty if none">
             <input type="number" min="1" className={inputCls} value={form.minQty} onChange={(e) => set("minQty", e.target.value)} />
           </Field>
@@ -225,13 +251,19 @@ function ProductsPageInner() {
               ))}
             </select>
           </Field>
-          <Field label="Icon (placeholder)" hint="Shown until an image is added">
+          <Field label="Icon (placeholder)" hint="Shown only when there is no image">
             <input className={inputCls} value={form.icon} onChange={(e) => set("icon", e.target.value)} maxLength={4} />
           </Field>
           <div className="sm:col-span-2">
-            <Field label="Image path" hint="e.g. /products/mat-mug.png (image upload comes with the backend)">
-              <input className={inputCls} value={form.image} onChange={(e) => set("image", e.target.value)} />
-            </Field>
+            <span className="mb-1 block text-sm font-semibold text-slate-700">Product images</span>
+            <p className="mb-2 text-xs text-slate-500">First image is the main one (shown on product cards). Up to 8 images.</p>
+            <ImageUploader
+              folder="products"
+              max={8}
+              value={form.images}
+              onChange={(images) => setForm((f) => ({ ...f, images }))}
+              onBusyChange={setUploading}
+            />
           </div>
           <div className="sm:col-span-2">
             <Field label="Description">

@@ -4,6 +4,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { cloudinaryUrl } from "../lib/images";
 import type { Banner } from "../lib/types";
 
 export default function HeroSlider({ slides }: { slides: Banner[] }) {
@@ -31,7 +32,7 @@ export default function HeroSlider({ slides }: { slides: Banner[] }) {
             aria-hidden={i !== current}
             className={`relative flex min-h-[320px] w-full shrink-0 items-center bg-gradient-to-r ${s.bg} md:min-h-[460px]`}
           >
-            {s.image && <img src={s.image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />}
+            {s.image && <img src={cloudinaryUrl(s.image, 1920)} alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />}
             <div className="relative mx-auto flex w-full max-w-7xl items-center justify-between gap-8 px-6 py-12">
               <div className="max-w-xl text-white">
                 <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-orange-300">

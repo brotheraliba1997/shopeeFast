@@ -7,7 +7,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { Collection, Product } from "../../data/catalog";
 import { defaultBills, defaultContact } from "../../lib/defaults";
-import type { Banner, Bill, BillSettings, ContactSettings, Order } from "../../lib/types";
+import type { Banner, Bill, BillSettings, ContactSettings, Order, OrderStatus } from "../../lib/types";
 
 export * from "../../lib/types";
 export const seedContact = defaultContact;
@@ -69,9 +69,11 @@ type Store = Data & {
   deleteProduct: (slug: string) => Promise<boolean>;
   saveCollection: (c: Collection, originalSlug?: string) => Promise<boolean>;
   deleteCollection: (slug: string) => Promise<boolean>;
-  saveOrder: (o: Order) => Promise<boolean>;
-  deleteOrder: (id: string) => Promise<boolean>;
-  nextOrderId: () => string;
+  createOrder: (input: OrderInput) => Promise<ServerResult>;
+  updateOrder: (id: string, input: OrderInput) => Promise<ServerResult>;
+  setOrderStatus: (o: Order, status: OrderStatus) => Promise<ServerResult>;
+  deleteOrder: (id: string) => Promise<ServerResult>;
+  generateBill: (orderId: string) => Promise<ServerResult>;
   saveBanner: (b: Banner) => Promise<boolean>;
   deleteBanner: (id: string) => Promise<boolean>;
   moveBanner: (id: string, dir: -1 | 1) => Promise<boolean>;
@@ -81,6 +83,31 @@ type Store = Data & {
   nextBillId: () => string;
   saveBillSettings: (s: BillSettings) => Promise<boolean>;
 };
+
+// What the dashboard sends to create/update an order (the server fills in names and bills).
+export type OrderInput = {
+  customer: string;
+  phone: string;
+  city: string;
+  address?: string;
+  notes?: string;
+  status: OrderStatus;
+  date?: string;
+  items: { productSlug: string; qty: number; price?: number }[];
+};
+
+export const orderToInput = (o: Order): OrderInput => ({
+  customer: o.customer,
+  phone: o.phone,
+  city: o.city,
+  address: o.address,
+  notes: o.notes,
+  status: o.status,
+  date: o.date,
+  items: o.items.map((i) => ({ productSlug: i.productSlug, qty: i.qty, price: i.price })),
+});
+
+export type ServerResult = { ok: true; id: string; billId?: string } | { ok: false; error: string };
 
 const StoreContext = createContext<Store | null>(null);
 
@@ -163,6 +190,22 @@ export function DashboardStoreProvider({
     }
   };
 
+  // Server-side changes (orders): call the API, then reload all dashboard data.
+  const serverCall = async (request: () => Promise<{ id: string; billId?: string }>): Promise<ServerResult> => {
+    setSaving((n) => n + 1);
+    try {
+      const r = await request();
+      await load();
+      return { ok: true, ...r };
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === 401) onUnauthorized();
+      return { ok: false, error: err.message || 'Could not save' };
+    } finally {
+      setSaving((n) => n - 1);
+    }
+  };
+
   const store: Store = {
     ...data,
 
@@ -207,24 +250,28 @@ export function DashboardStoreProvider({
         () => api("DELETE", `/api/admin/collections/${enc(slug)}`),
       ),
 
-    saveOrder: (o) => {
-      const exists = data.orders.some((x) => x.id === o.id);
-      return run(
-        (d) => ({ ...d, orders: upsert(d.orders, o, (x) => x.id === o.id, true) }),
-        () => (exists ? api("PUT", `/api/admin/orders/${enc(o.id)}`, o) : api("POST", "/api/admin/orders", o)),
-      );
-    },
+    // Orders also change stock and bills on the server, so after each call the whole
+    // dashboard data is reloaded. Errors (e.g. "Not enough stock") are returned to the page.
+    createOrder: (input) =>
+      serverCall(async () => {
+        const r = await api<{ order: Order; billId: string }>("POST", "/api/admin/orders", input);
+        return { id: r.order.id, billId: r.billId };
+      }),
 
-    deleteOrder: (id) =>
-      run(
-        (d) => ({ ...d, orders: d.orders.filter((o) => o.id !== id) }),
-        () => api("DELETE", `/api/admin/orders/${enc(id)}`),
+    updateOrder: (id, input) => serverCall(() => api("PUT", `/api/admin/orders/${enc(id)}`, input).then(() => ({ id }))),
+
+    setOrderStatus: (o, status) =>
+      serverCall(() =>
+        api("PUT", `/api/admin/orders/${enc(o.id)}`, { ...orderToInput(o), status }).then(() => ({ id: o.id })),
       ),
 
-    nextOrderId: () => {
-      const max = data.orders.reduce((m, o) => Math.max(m, Number(o.id.replace(/\D/g, "")) || 0), 1000);
-      return `SF-${max + 1}`;
-    },
+    deleteOrder: (id) => serverCall(() => api("DELETE", `/api/admin/orders/${enc(id)}`).then(() => ({ id }))),
+
+    generateBill: (id) =>
+      serverCall(async () => {
+        const r = await api<{ billId: string }>("POST", `/api/admin/orders/${enc(id)}/bill`);
+        return { id, billId: r.billId };
+      }),
 
     saveBanner: (b) => {
       const exists = data.banners.some((x) => x.id === b.id);
@@ -268,7 +315,11 @@ export function DashboardStoreProvider({
 
     deleteBill: (id) =>
       run(
-        (d) => ({ ...d, bills: d.bills.filter((b) => b.id !== id) }),
+        (d) => ({
+          ...d,
+          bills: d.bills.filter((b) => b.id !== id),
+          orders: d.orders.map((o) => (o.billId === id ? { ...o, billId: undefined } : o)),
+        }),
         () => api("DELETE", `/api/admin/bills/${enc(id)}`),
       ),
 

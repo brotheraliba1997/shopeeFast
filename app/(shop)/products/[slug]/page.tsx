@@ -69,7 +69,7 @@ export default async function ProductPage({ params }: PageProps<"/products/[slug
           <p className="mt-6 leading-relaxed text-slate-600">{productDescription(product)}</p>
 
           <div className="mt-6 border-t border-slate-100 pt-6">
-            <ProductActions name={product.name} price={product.price} minQty={product.minQty} whatsapp={contact.whatsapp} />
+            <ProductActions product={product} whatsapp={contact.whatsapp} />
           </div>
 
           <ul className="mt-6 grid grid-cols-2 gap-3 rounded-xl bg-blue-50 p-4 text-sm text-blue-900">

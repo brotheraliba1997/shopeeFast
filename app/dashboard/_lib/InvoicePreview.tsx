@@ -29,6 +29,11 @@ export default function InvoicePreview({ bill, settings: s }: { bill: Bill; sett
           {s.email && <p>Email: {s.email}</p>}
         </div>
         <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1">
+          {bill.orderId && (
+            <>
+              <dt>Order No:</dt><dd className="text-right font-semibold text-slate-900">{bill.orderId}</dd>
+            </>
+          )}
           <dt>Date:</dt><dd className="text-right font-semibold text-slate-900">{date}</dd>
           <dt>Time:</dt><dd className="text-right font-semibold text-slate-900">{time}</dd>
           <dt>Status:</dt><dd className="text-right"><StatusBadge status={bill.status} /></dd>

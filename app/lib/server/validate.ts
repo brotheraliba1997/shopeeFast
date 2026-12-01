@@ -10,7 +10,7 @@ import {
   type BillSettings,
   type Collection,
   type ContactSettings,
-  type Order,
+  type OrderStatus,
   type Product,
 } from "../types";
 
@@ -57,6 +57,19 @@ const strList = (v: unknown, field: string, max = 50) => {
   return v.map((x) => str(x, field)).filter(Boolean);
 };
 
+// Image: an https:// link (Cloudinary or any site) or a path in /public (e.g. /products/mug.png).
+function imageUrl(v: unknown, field: string): string | undefined {
+  const s = str(v, field, { max: 1000 });
+  if (!s) return undefined;
+  if (s.startsWith("/") && !s.startsWith("//")) return s;
+  try {
+    if (new URL(s).protocol === "https:") return s;
+  } catch {}
+  throw new ValidationError(`${field} must be an https:// link or a path starting with /`);
+}
+const imageList = (v: unknown, field: string, max = 20) =>
+  strList(v, field, max)?.map((s) => imageUrl(s, field)).filter((s): s is string => Boolean(s));
+
 const date = (v: unknown, field: string) => {
   const s = str(v, field, { required: true, max: 10 });
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw new ValidationError(`${field} must be YYYY-MM-DD`);
@@ -74,10 +87,11 @@ export function product(raw: unknown): Product {
     minQty: r.minQty == null || r.minQty === "" ? undefined : num(r.minQty, "Minimum quantity", { min: 1, int: true }),
     icon: str(r.icon, "Icon", { max: 16 }) || "📦",
     collections: (strList(r.collections, "Collections") ?? []).map((c) => slug(c, "Collection")),
-    image: optStr(r.image, "Image", 1000),
-    images: strList(r.images, "Images", 20),
+    image: imageUrl(r.image, "Image"),
+    images: imageList(r.images, "Images"),
     description: optStr(r.description, "Description", 5000),
     features: strList(r.features, "Features", 30),
+    stock: r.stock == null || r.stock === "" ? undefined : num(r.stock, "Stock", { min: 0, max: 10_000_000, int: true }),
   };
 }
 
@@ -88,23 +102,50 @@ export function collection(raw: unknown): Collection {
     name: str(r.name, "Name", { required: true, max: 200 }),
     icon: str(r.icon, "Icon", { max: 16 }) || "🗂️",
     description: str(r.description, "Description", { max: 2000 }),
+    images: imageList(r.images, "Images", 2),
   };
 }
 
-export function order(raw: unknown): Order {
+// Order details sent by the dashboard or the website checkout. Product names and (for
+// website orders) prices are filled in from the database by the server, not trusted here.
+export type OrderInput = {
+  customer: string;
+  phone: string;
+  city: string;
+  address?: string;
+  notes?: string;
+  status: OrderStatus;
+  date?: string;
+  items: { productSlug: string; qty: number; price?: number }[];
+};
+
+export function orderInput(raw: unknown, { admin }: { admin: boolean }): OrderInput {
   const r = obj(raw);
+  const items = Array.isArray(r.items) ? r.items : [];
+  if (items.length === 0) throw new ValidationError("Add at least one product");
+  if (items.length > 100) throw new ValidationError("Too many products in one order (max 100)");
+  const phone = str(r.phone, "Phone", { required: true, max: 40 });
+  if (phone.replace(/\D/g, "").length < 10) throw new ValidationError("Enter a valid phone number");
+  const seen = new Set<string>();
   return {
-    id: id(r.id, "Order ID"),
-    customer: str(r.customer, "Customer", { required: true, max: 200 }),
-    phone: str(r.phone, "Phone", { required: true, max: 40 }),
+    customer: str(r.customer, "Name", { required: true, max: 200 }),
+    phone,
     city: str(r.city, "City", { required: true, max: 100 }),
-    productSlug: str(r.productSlug, "Product", { required: true, max: 120 }),
-    productName: str(r.productName, "Product name", { required: true, max: 200 }),
-    qty: num(r.qty, "Quantity", { min: 1, int: true }),
-    price: num(r.price, "Price"),
-    status: oneOf(r.status, ORDER_STATUSES, "Status"),
-    date: date(r.date, "Date"),
+    address: optStr(r.address, "Address", 500),
     notes: optStr(r.notes, "Notes", 2000),
+    status: admin && r.status !== undefined ? oneOf(r.status, ORDER_STATUSES, "Status") : "Pending",
+    date: admin && r.date ? date(r.date, "Date") : undefined,
+    items: items.map((x, i) => {
+      const it = obj(x);
+      const productSlug = slug(it.productSlug, `Product ${i + 1}`);
+      if (seen.has(productSlug)) throw new ValidationError("The same product is listed twice — change its quantity instead");
+      seen.add(productSlug);
+      return {
+        productSlug,
+        qty: num(it.qty, `Quantity of product ${i + 1}`, { min: 1, max: 1_000_000, int: true }),
+        price: admin && it.price !== undefined && it.price !== "" ? num(it.price, `Price of product ${i + 1}`) : undefined,
+      };
+    }),
   };
 }
 
@@ -141,6 +182,7 @@ export function bill(raw: unknown): Bill {
     status: oneOf(r.status, BILL_STATUSES, "Status"),
     payment: oneOf(r.payment, PAYMENT_STATUSES, "Payment"),
     notes: str(r.notes, "Notes", { max: 2000 }),
+    orderId: r.orderId ? id(r.orderId, "Order ID") : undefined,
   };
 }
 
@@ -154,7 +196,7 @@ export function banner(raw: unknown): Banner {
     href: str(r.href, "Button link", { max: 500 }),
     bg: str(r.bg, "Background", { max: 120 }),
     icon: str(r.icon, "Icon", { max: 16 }),
-    image: optStr(r.image, "Image", 1000),
+    image: imageUrl(r.image, "Image"),
     active: r.active !== false,
   };
 }

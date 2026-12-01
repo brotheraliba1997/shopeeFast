@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import CloudImage from "./CloudImage";
 import { useState } from "react";
 
 // Placeholder views used until real photos are added (each has its own background so switching is visible).
@@ -32,8 +32,9 @@ export default function ProductGallery({
       <div className="group relative aspect-square overflow-hidden rounded-2xl border border-slate-200">
         {hasImages ? (
           <div className="absolute inset-0 bg-white">
-            <Image
+            <CloudImage
               key={images[active]}
+              sizes="(max-width: 768px) 100vw, 50vw"
               src={images[active]}
               alt={`${name} - image ${active + 1}`}
               fill
@@ -90,7 +91,7 @@ export default function ProductGallery({
               }`}
             >
               {hasImages ? (
-                <Image src={images[i]} alt="" fill sizes="120px" className="bg-white object-contain p-1" />
+                <CloudImage src={images[i]} alt="" fill sizes="120px" className="bg-white object-contain p-1" />
               ) : (
                 <span
                   className={`flex h-full items-center justify-center bg-gradient-to-br text-3xl ${placeholderViews[i].bg}`}

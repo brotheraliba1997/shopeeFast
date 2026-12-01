@@ -3,6 +3,8 @@
 /* eslint-disable @next/next/no-img-element -- admin preview of arbitrary image paths */
 
 import { useState } from "react";
+import { cloudinaryUrl } from "../../lib/images";
+import ImageUploader from "../_lib/ImageUploader";
 import { BANNER_BACKGROUNDS, useStore, type Banner } from "../_lib/store";
 import { btn, Card, ConfirmDialog, EmptyState, Field, inputCls, PageHeader } from "../_lib/ui";
 
@@ -22,7 +24,7 @@ const emptyBanner = (): Banner => ({
 function BannerPreview({ b, small }: { b: Banner; small?: boolean }) {
   return (
     <div className={`relative flex items-center overflow-hidden rounded-xl bg-gradient-to-r ${b.bg} ${small ? "h-24" : "min-h-[220px]"}`}>
-      {b.image && <img src={b.image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />}
+      {b.image && <img src={cloudinaryUrl(b.image, small ? 600 : 1200)} alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />}
       <div className={`relative flex w-full items-center justify-between gap-4 ${small ? "px-4" : "px-8 py-8"}`}>
         <div className="min-w-0 text-white">
           {!small && (
@@ -49,6 +51,7 @@ export default function BannersPage() {
   const [errors, setErrors] = useState<{ title?: string; href?: string }>({});
   const [toDelete, setToDelete] = useState<Banner | null>(null);
   const [toast, setToast] = useState("");
+  const [uploading, setUploading] = useState(false);
 
   const isEdit = form.id !== "";
   const set = <K extends keyof Banner>(k: K, v: Banner[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -63,6 +66,7 @@ export default function BannersPage() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploading) return;
     const errs: typeof errors = {};
     if (!form.title.trim()) errs.title = "Title is required";
     if (form.cta.trim() && !form.href.trim()) errs.href = "Add a link for the button";
@@ -160,9 +164,17 @@ export default function BannersPage() {
             <Field label="Icon">
               <input className={inputCls} maxLength={4} value={form.icon} onChange={(e) => set("icon", e.target.value)} />
             </Field>
-            <Field label="Background image" hint="Optional, e.g. /banners/gift.jpg">
-              <input className={inputCls} value={form.image ?? ""} onChange={(e) => set("image", e.target.value)} />
-            </Field>
+            <div className="sm:col-span-2">
+              <span className="mb-1 block text-sm font-semibold text-slate-700">Background image (optional)</span>
+              <p className="mb-2 text-xs text-slate-500">Shown behind the text, blended with the background colour. Wide images (e.g. 1600×600) look best.</p>
+              <ImageUploader
+                folder="banners"
+                max={1}
+                value={form.image ? [form.image] : []}
+                onChange={(urls) => set("image", urls[0] ?? "")}
+                onBusyChange={setUploading}
+              />
+            </div>
 
             <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
               <input type="checkbox" className="h-4 w-4 accent-blue-800" checked={form.active} onChange={(e) => set("active", e.target.checked)} />
@@ -170,7 +182,9 @@ export default function BannersPage() {
             </label>
 
             <div className="flex gap-3 sm:col-span-2">
-              <button type="submit" className={`${btn.primary} flex-1`}>{isEdit ? "Save Changes" : "Add Banner"}</button>
+              <button type="submit" disabled={uploading} className={`${btn.primary} flex-1`}>
+                {uploading ? "Uploading image..." : isEdit ? "Save Changes" : "Add Banner"}
+              </button>
               {isEdit && <button type="button" onClick={reset} className={btn.secondary}>Cancel</button>}
             </div>
           </form>

@@ -63,6 +63,7 @@ export async function downloadBillPdf(bill: Bill, s: BillSettings) {
 
   const meta: [string, string, RGB?][] = [
     ["Invoice No:", bill.id],
+    ...(bill.orderId ? ([["Order No:", bill.orderId]] as [string, string][]) : []),
     ["Date:", date],
     ["Time:", time],
     ["Order Status:", bill.status, STATUS_COLORS[bill.status]],

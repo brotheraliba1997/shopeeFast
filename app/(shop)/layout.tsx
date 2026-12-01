@@ -1,3 +1,5 @@
+import CartDrawer from "../components/cart/CartDrawer";
+import { CartProvider } from "../components/cart/CartProvider";
 import Footer from "../components/Footer";
 import Header from "../components/Header";
 import { getCatalog, getSiteContent } from "../lib/server/data";
@@ -7,7 +9,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
   const [{ contact }, { collections }] = await Promise.all([getSiteContent(), getCatalog()]);
 
   return (
-    <>
+    <CartProvider whatsapp={contact.whatsapp}>
       <Header
         announcement={contact.announcement}
         phones={contact.phones}
@@ -15,6 +17,7 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
       />
       <main className="flex-1 bg-white">{children}</main>
       <Footer contact={contact} />
+      <CartDrawer />
 
       {/* Floating WhatsApp button */}
       <a
@@ -26,6 +29,6 @@ export default async function ShopLayout({ children }: LayoutProps<"/">) {
       >
         💬
       </a>
-    </>
+    </CartProvider>
   );
 }

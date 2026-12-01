@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { formatPrice } from "../data/catalog";
-import { useStore } from "./_lib/store";
+import { orderTotal, useStore } from "./_lib/store";
 import { Card, PageHeader, StatusBadge } from "./_lib/ui";
 
 export default function DashboardOverview() {
   const { products, collections, orders } = useStore();
 
   const active = orders.filter((o) => o.status !== "Cancelled");
-  const revenue = active.reduce((sum, o) => sum + o.qty * o.price, 0);
+  const revenue = active.reduce((sum, o) => sum + orderTotal(o), 0);
   const pending = orders.filter((o) => o.status === "Pending").length;
 
   const stats = [
@@ -66,7 +66,7 @@ export default function DashboardOverview() {
                   <tr key={o.id}>
                     <td className="px-5 py-3 font-semibold text-slate-900">{o.id}</td>
                     <td className="px-5 py-3 text-slate-600">{o.customer}</td>
-                    <td className="px-5 py-3 text-slate-900">{formatPrice(o.qty * o.price)}</td>
+                    <td className="px-5 py-3 text-slate-900">{formatPrice(orderTotal(o))}</td>
                     <td className="px-5 py-3"><StatusBadge status={o.status} /></td>
                   </tr>
                 ))}
@@ -93,6 +93,40 @@ export default function DashboardOverview() {
           </ul>
         </Card>
       </div>
+
+      {/* Stock */}
+      {(() => {
+        const tracked = products.filter((p) => p.stock != null);
+        const low = tracked
+          .filter((p) => (p.stock ?? 0) <= Math.max(5, p.minQty ?? 0))
+          .sort((a, b) => (a.stock ?? 0) - (b.stock ?? 0));
+        return (
+          <Card className="mt-6">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <h2 className="font-bold text-slate-900">Low Stock</h2>
+              <Link href="/dashboard/products" className="text-sm font-semibold text-blue-800 hover:underline">Manage stock →</Link>
+            </div>
+            {tracked.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-slate-500">
+                No product has a stock number yet. Add one in <b>Products → Edit → Stock</b> to start tracking.
+              </p>
+            ) : low.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-green-700">✓ All tracked products have enough stock.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {low.map((p) => (
+                  <li key={p.slug} className="flex items-center justify-between px-5 py-2.5 text-sm">
+                    <span className="text-slate-800">{p.name}</span>
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${p.stock === 0 ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>
+                      {p.stock === 0 ? "Out of stock" : `${p.stock} left`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        );
+      })()}
 
       {/* Quick actions */}
       <div className="mt-6 grid gap-4 sm:grid-cols-3">

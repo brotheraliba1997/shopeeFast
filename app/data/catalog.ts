@@ -7,6 +7,7 @@ export type Collection = {
   name: string;
   icon: string;
   description: string;
+  images?: string[]; // [0] = tile image, [1] = image shown on hover
 };
 
 export type Product = {
@@ -20,7 +21,11 @@ export type Product = {
   images?: string[]; // extra gallery images on the product page
   description?: string;
   features?: string[];
+  stock?: number; // pieces in stock; not set = not tracked (unlimited)
 };
+
+// Can at least the minimum quantity be ordered?
+export const inStock = (p: Pick<Product, "stock" | "minQty">) => p.stock == null || p.stock >= (p.minQty ?? 1);
 
 export const ALL_PRODUCTS_SLUG = "customized-gifts-products";
 

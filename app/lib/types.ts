@@ -5,18 +5,31 @@ export type { Collection, Product } from "../data/catalog";
 export type OrderStatus = "Pending" | "Processing" | "Shipped" | "Delivered" | "Cancelled";
 export const ORDER_STATUSES: OrderStatus[] = ["Pending", "Processing", "Shipped", "Delivered", "Cancelled"];
 
+export type OrderItem = { productSlug: string; name: string; qty: number; price: number };
+
 export type Order = {
-  id: string;
+  id: string; // SF-1001 (assigned by the server)
   customer: string;
   phone: string;
   city: string;
-  productSlug: string;
-  productName: string;
-  qty: number;
-  price: number;
+  address?: string;
+  items: OrderItem[];
   status: OrderStatus;
   date: string; // YYYY-MM-DD
   notes?: string;
+  source: "website" | "admin";
+  billId?: string; // bill created for this order (INV-0001)
+};
+
+export const orderTotal = (o: Pick<Order, "items">) => o.items.reduce((s, i) => s + i.qty * i.price, 0);
+
+// Order status → status of its bill.
+export const BILL_STATUS_FOR_ORDER: Record<OrderStatus, BillStatus> = {
+  Pending: "Pending",
+  Processing: "Processing",
+  Shipped: "Ready",
+  Delivered: "Delivered",
+  Cancelled: "Cancelled",
 };
 
 export type Banner = {
@@ -62,6 +75,7 @@ export type Bill = {
   status: BillStatus;
   payment: PaymentStatus;
   notes: string;
+  orderId?: string; // order this bill was generated from (SF-1001)
 };
 
 export type BillSettings = {

@@ -3,6 +3,8 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import type { Collection } from "../../data/catalog";
+import { cloudinaryUrl } from "../../lib/images";
+import ImageUploader from "../_lib/ImageUploader";
 import { slugify, useStore } from "../_lib/store";
 import { btn, Card, ConfirmDialog, EmptyState, Field, inputCls, Modal, PageHeader } from "../_lib/ui";
 
@@ -18,6 +20,7 @@ function CollectionsPageInner() {
   const [errors, setErrors] = useState<{ name?: string; slug?: string }>({});
   const [toDelete, setToDelete] = useState<Collection | null>(null);
   const [toast, setToast] = useState("");
+  const [uploading, setUploading] = useState(false);
   const [openedFromQuery, setOpenedFromQuery] = useState(false);
 
   const flash = (msg: string) => {
@@ -47,6 +50,7 @@ function CollectionsPageInner() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploading) return;
     const errs: typeof errors = {};
     if (!form.name.trim()) errs.name = "Name is required";
     if (!form.slug) errs.slug = "URL is required";
@@ -54,7 +58,15 @@ function CollectionsPageInner() {
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
-    saveCollection({ ...form, name: form.name.trim(), description: form.description.trim() }, editing || undefined);
+    saveCollection(
+      {
+        ...form,
+        name: form.name.trim(),
+        description: form.description.trim(),
+        images: form.images?.length ? form.images : undefined,
+      },
+      editing || undefined,
+    );
     flash(editing ? "Collection updated" : "Collection added");
     close();
   };
@@ -74,7 +86,10 @@ function CollectionsPageInner() {
           {collections.map((c) => (
             <Card key={c.slug} className="flex flex-col p-5">
               <div className="flex items-start gap-4">
-                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-3xl">{c.icon}</span>
+                <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-blue-50 text-3xl">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- small admin thumbnail */}
+                  {c.images?.[0] ? <img src={cloudinaryUrl(c.images[0], 120)} alt="" className="h-full w-full object-cover" /> : c.icon}
+                </span>
                 <div className="min-w-0">
                   <h3 className="font-bold text-slate-900">{c.name}</h3>
                   <p className="truncate text-xs text-slate-400">/collections/{c.slug}</p>
@@ -99,8 +114,8 @@ function CollectionsPageInner() {
         footer={
           <>
             <button className={btn.secondary} onClick={close}>Cancel</button>
-            <button className={btn.primary} type="submit" form="collection-form">
-              {editing ? "Save Changes" : "Add Collection"}
+            <button className={btn.primary} type="submit" form="collection-form" disabled={uploading}>
+              {uploading ? "Uploading images..." : editing ? "Save Changes" : "Add Collection"}
             </button>
           </>
         }
@@ -132,6 +147,19 @@ function CollectionsPageInner() {
           <Field label="Description">
             <textarea rows={3} className={inputCls} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
           </Field>
+          <div>
+            <span className="mb-1 block text-sm font-semibold text-slate-700">Images (optional)</span>
+            <p className="mb-2 text-xs text-slate-500">
+              1st = image on the home page tile, 2nd = image shown on hover. If empty, the icon is shown.
+            </p>
+            <ImageUploader
+              folder="products"
+              max={2}
+              value={form.images ?? []}
+              onChange={(images) => setForm((f) => ({ ...f, images }))}
+              onBusyChange={setUploading}
+            />
+          </div>
         </form>
       </Modal>
 

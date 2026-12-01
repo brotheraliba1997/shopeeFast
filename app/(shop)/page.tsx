@@ -1,8 +1,8 @@
 import Link from "next/link";
 import HeroSlider from "../components/HeroSlider";
 import Newsletter from "../components/Newsletter";
-import ProductCard from "../components/ProductCard";
-import ProductSection, { SectionTitle } from "../components/ProductSection";
+import CollectionCard from "../components/CollectionCard";
+import ProductSection, { ProductGrid, SectionTitle } from "../components/ProductSection";
 import {
   ALL_PRODUCTS_SLUG,
   homeSections,
@@ -13,11 +13,17 @@ import {
 import { clients, reviews, trending } from "../data/home";
 import { getCatalog, getSiteContent } from "../lib/server/data";
 
-// Picked products; if the admin deleted them, fall back to the first products in the catalog.
+// Picked products first, then filled up to `n` with other products (newest first),
+// so a section always shows full rows even if some picks were deleted.
 const pick = (cat: Catalog, slugs: string[], n: number) => {
   const found = productsBySlugs(cat, slugs);
-  return found.length ? found : cat.products.slice(0, n);
+  const rest = cat.products.filter((p) => !found.includes(p));
+  return [...found, ...rest].slice(0, n);
 };
+
+// Collection tile images come only from the collection itself (uploaded in the dashboard).
+// Without them the tile shows the collection's icon — product images are never used here.
+const collectionImages = (own?: string[]) => (own ?? []).slice(0, 2);
 
 export default async function Home() {
   const [catalog, { banners, contact }] = await Promise.all([getCatalog(), getSiteContent()]);
@@ -56,34 +62,24 @@ export default async function Home() {
       {/* Popular products */}
       <section className="mx-auto max-w-7xl px-4 py-10">
         <SectionTitle title="Popular Products" viewAllHref={`/collections/${ALL_PRODUCTS_SLUG}`} />
-        <div className="grid gap-4 sm:grid-cols-3">
-          {pick(catalog, homeSections.popular, 3).map((p) => (
-            <ProductCard key={p.slug} product={p} />
-          ))}
-        </div>
+        <ProductGrid products={pick(catalog, homeSections.popular, 6)} />
       </section>
 
       {/* Collections */}
       <section className="bg-slate-50 py-12">
         <div className="mx-auto max-w-7xl px-4">
           <SectionTitle title="Explore Our Collections" />
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
             {collections
               .filter((c) => c.slug !== "custom-corporate-keychains")
               .map((c) => (
-                <Link
+                <CollectionCard
                   key={c.slug}
-                  href={`/collections/${c.slug}`}
-                  className="group flex flex-col items-center rounded-xl bg-white p-6 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
-                >
-                  <span className="flex h-20 w-20 items-center justify-center rounded-full bg-blue-100 text-4xl transition group-hover:bg-orange-100">
-                    {c.icon}
-                  </span>
-                  <span className="mt-4 text-sm font-semibold text-slate-800">{c.name}</span>
-                  <span className="mt-2 text-xs font-semibold text-blue-800 group-hover:text-orange-500">
-                    Explore Now →
-                  </span>
-                </Link>
+                  slug={c.slug}
+                  name={c.name}
+                  icon={c.icon}
+                  images={collectionImages(c.images)}
+                />
               ))}
           </div>
         </div>
@@ -91,7 +87,7 @@ export default async function Home() {
 
       <ProductSection
         title="New Arrivals"
-        products={pick(catalog, homeSections.newArrivals, 10)}
+        products={pick(catalog, homeSections.newArrivals, 12)}
         viewAllHref={`/collections/${ALL_PRODUCTS_SLUG}`}
       />
       <ProductSection
