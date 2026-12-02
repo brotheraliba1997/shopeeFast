@@ -13,6 +13,7 @@ import {
   type OrderStatus,
   type Product,
 } from "../types";
+import { isCloudinaryVideo, MAX_VIDEOS, TIKTOK_ID, YOUTUBE_ID, type ProductVideo } from "../videos";
 
 export class ValidationError extends Error {}
 
@@ -76,14 +77,42 @@ const date = (v: unknown, field: string) => {
   return s;
 };
 
+// Videos: an uploaded Cloudinary video URL, or a YouTube / TikTok video ID.
+function videos(v: unknown): ProductVideo[] | undefined {
+  if (v == null) return undefined;
+  if (!Array.isArray(v) || v.length > MAX_VIDEOS) throw new ValidationError(`Videos: up to ${MAX_VIDEOS} allowed`);
+  const list = v.map((x, i): ProductVideo => {
+    const r = obj(x);
+    const n = i + 1;
+    if (r.kind === "upload") {
+      const url = str(r.url, `Video ${n}`, { required: true, max: 1000 });
+      if (!isCloudinaryVideo(url)) throw new ValidationError(`Video ${n}: not an uploaded video`);
+      return { kind: "upload", url };
+    }
+    if (r.kind === "youtube" || r.kind === "tiktok") {
+      const id = str(r.id, `Video ${n}`, { required: true, max: 40 });
+      if (!(r.kind === "youtube" ? YOUTUBE_ID : TIKTOK_ID).test(id)) throw new ValidationError(`Video ${n}: invalid ${r.kind} link`);
+      return { kind: r.kind, id };
+    }
+    throw new ValidationError(`Video ${n}: unknown type`);
+  });
+  return list.length ? list : undefined;
+}
+
 // ---------- resources ----------
 
 export function product(raw: unknown): Product {
   const r = obj(raw);
+  const price = num(r.price, "Price");
+  const comparePrice = r.comparePrice == null || r.comparePrice === "" ? undefined : num(r.comparePrice, "Original price");
+  if (comparePrice !== undefined && comparePrice <= price) {
+    throw new ValidationError("Original price must be higher than the price (or leave it empty for no discount)");
+  }
   return {
     slug: slug(r.slug),
     name: str(r.name, "Name", { required: true, max: 200 }),
-    price: num(r.price, "Price"),
+    price,
+    comparePrice,
     minQty: r.minQty == null || r.minQty === "" ? undefined : num(r.minQty, "Minimum quantity", { min: 1, int: true }),
     icon: str(r.icon, "Icon", { max: 16 }) || "📦",
     collections: (strList(r.collections, "Collections") ?? []).map((c) => slug(c, "Collection")),
@@ -92,6 +121,9 @@ export function product(raw: unknown): Product {
     description: optStr(r.description, "Description", 5000),
     features: strList(r.features, "Features", 30),
     stock: r.stock == null || r.stock === "" ? undefined : num(r.stock, "Stock", { min: 0, max: 10_000_000, int: true }),
+    videos: videos(r.videos),
+    nameUr: optStr(r.nameUr, "Urdu name", 200),
+    descriptionUr: optStr(r.descriptionUr, "Urdu description", 5000),
   };
 }
 
@@ -103,6 +135,8 @@ export function collection(raw: unknown): Collection {
     icon: str(r.icon, "Icon", { max: 16 }) || "🗂️",
     description: str(r.description, "Description", { max: 2000 }),
     images: imageList(r.images, "Images", 2),
+    nameUr: optStr(r.nameUr, "Urdu name", 200),
+    descriptionUr: optStr(r.descriptionUr, "Urdu description", 2000),
   };
 }
 
@@ -198,6 +232,9 @@ export function banner(raw: unknown): Banner {
     icon: str(r.icon, "Icon", { max: 16 }),
     image: imageUrl(r.image, "Image"),
     active: r.active !== false,
+    titleUr: optStr(r.titleUr, "Urdu title", 120),
+    subtitleUr: optStr(r.subtitleUr, "Urdu subtitle", 300),
+    ctaUr: optStr(r.ctaUr, "Urdu button text", 40),
   };
 }
 
@@ -215,6 +252,7 @@ export function contact(raw: unknown): ContactSettings {
     email,
     supportHours: str(r.supportHours, "Support hours", { max: 100 }),
     announcement: str(r.announcement, "Announcement", { required: true, max: 500 }),
+    announcementUr: optStr(r.announcementUr, "Urdu announcement", 500),
     branches: (Array.isArray(r.branches) ? r.branches : []).slice(0, 50).map((x) => {
       const b = obj(x);
       return {

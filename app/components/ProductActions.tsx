@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { formatPrice, inStock, type Product } from "../data/catalog";
+import { useLang } from "../i18n/LangProvider";
 import { useCart } from "./cart/CartProvider";
 
 export default function ProductActions({ product, whatsapp }: { product: Product; whatsapp: string }) {
@@ -10,6 +11,7 @@ export default function ProductActions({ product, whatsapp }: { product: Product
   const max = product.stock ?? Infinity;
   const available = inStock(product);
   const { add } = useCart();
+  const { t } = useLang();
   const [qty, setQty] = useState(minQty);
 
   const setSafe = (n: number) => setQty(Math.min(max, Math.max(minQty, Number.isFinite(n) ? Math.floor(n) : minQty)));
@@ -17,19 +19,19 @@ export default function ProductActions({ product, whatsapp }: { product: Product
   const addToCart = () =>
     add({ slug: product.slug, name, price, image: product.image, icon: product.icon, minQty, stock: product.stock }, qty);
 
-  const question = encodeURIComponent(`Assalam o Alaikum, I have a question about: ${name}`);
+  const question = encodeURIComponent(t.questionAbout(name));
 
   if (!available) {
     return (
       <div className="space-y-3">
-        <p className="rounded-lg bg-slate-100 px-4 py-3 font-semibold text-slate-700">Out of stock</p>
+        <p className="rounded-lg bg-slate-100 px-4 py-3 font-semibold text-slate-700">{t.outOfStock}</p>
         <a
-          href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Assalam o Alaikum, when will "${name}" be back in stock?`)}`}
+          href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(t.whenBackInStock(name))}`}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-block text-sm font-semibold text-green-700 hover:underline"
         >
-          💬 Ask on WhatsApp when it&apos;s available
+          {t.askWhenAvailable}
         </a>
       </div>
     );
@@ -38,10 +40,10 @@ export default function ProductActions({ product, whatsapp }: { product: Product
   return (
     <div className="space-y-4">
       <div>
-        <p className="mb-2 text-sm font-semibold text-slate-700">Quantity</p>
+        <p className="mb-2 text-sm font-semibold text-slate-700">{t.quantity}</p>
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center overflow-hidden rounded-lg border border-slate-300">
-            <button aria-label="Decrease quantity" onClick={() => setSafe(qty - 1)} className="px-4 py-2 text-lg font-bold text-black hover:bg-slate-100">
+            <button aria-label={t.decreaseQty} onClick={() => setSafe(qty - 1)} className="px-4 py-2 text-lg font-bold text-black hover:bg-slate-100">
               −
             </button>
             <input
@@ -52,30 +54,30 @@ export default function ProductActions({ product, whatsapp }: { product: Product
               onChange={(e) => setSafe(Number(e.target.value))}
               className="w-20 border-x border-slate-300 bg-white py-2 text-center font-semibold text-black outline-none"
             />
-            <button aria-label="Increase quantity" onClick={() => setSafe(qty + 1)} className="px-4 py-2 text-lg font-bold text-black hover:bg-slate-100">
+            <button aria-label={t.increaseQty} onClick={() => setSafe(qty + 1)} className="px-4 py-2 text-lg font-bold text-black hover:bg-slate-100">
               +
             </button>
           </div>
           <p className="text-sm text-slate-600">
-            Total: <span className="font-bold text-blue-800">{formatPrice(price * qty)}</span>
+            {t.totalLabel} <span className="font-bold text-brand-800" dir="ltr">{formatPrice(price * qty)}</span>
           </p>
         </div>
         <div className="mt-2 space-y-0.5 text-xs">
-          {minQty > 1 && <p className="text-orange-600">Minimum order quantity: {minQty} pieces</p>}
+          {minQty > 1 && <p className="text-orange-600">{t.minOrderQty(minQty)}</p>}
           {product.stock != null && (
             <p className={product.stock <= 10 ? "font-semibold text-red-600" : "text-green-700"}>
-              {product.stock <= 10 ? `Only ${product.stock} left in stock` : `In stock (${product.stock} available)`}
+              {product.stock <= 10 ? t.onlyLeftInStock(product.stock) : t.inStockCount(product.stock)}
             </p>
           )}
         </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <button onClick={addToCart} className="rounded-lg border-2 border-blue-800 py-3 font-semibold text-blue-800 hover:bg-blue-50">
-          🛒 Add to Cart
+        <button onClick={addToCart} className="rounded-lg border-2 border-brand-800 py-3 font-semibold text-brand-800 hover:bg-brand-50">
+          {t.addToCart}
         </button>
         <button onClick={addToCart} className="rounded-lg bg-orange-500 py-3 font-semibold text-white hover:bg-orange-600">
-          Buy Now
+          {t.buyNow}
         </button>
       </div>
       <a
@@ -84,7 +86,7 @@ export default function ProductActions({ product, whatsapp }: { product: Product
         rel="noopener noreferrer"
         className="inline-block text-sm font-semibold text-green-700 hover:underline"
       >
-        💬 Have a question? Ask on WhatsApp
+        {t.haveQuestion}
       </a>
     </div>
   );

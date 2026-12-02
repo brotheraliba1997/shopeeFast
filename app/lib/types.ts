@@ -42,6 +42,9 @@ export type Banner = {
   icon: string;
   image?: string;
   active: boolean;
+  titleUr?: string; // Urdu (optional)
+  subtitleUr?: string;
+  ctaUr?: string;
 };
 
 export type Branch = { id: string; name: string; address: string; phone?: string; mapUrl?: string };
@@ -53,6 +56,7 @@ export type ContactSettings = {
   email: string;
   supportHours: string;
   announcement: string;
+  announcementUr?: string; // Urdu (optional)
   branches: Branch[];
   socials: Social[];
 };

@@ -1,27 +1,25 @@
 import CloudImage from "./CloudImage";
 import Link from "next/link";
 
-// Collection tile: image (or icon) that changes to a second image on hover.
+// Category tile: square image (or icon) with the name in small capitals underneath.
+// A second image, if uploaded, fades in on hover.
 export default function CollectionCard({
-  slug,
+  href,
   name,
   icon,
   images,
 }: {
-  slug: string;
+  href: string; // collection page link (already in the page language)
   name: string;
   icon: string;
   images: string[]; // [main, hover]
 }) {
   const [main, hover] = images;
-  const sizes = "(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 200px";
+  const sizes = "(max-width: 640px) 33vw, (max-width: 1024px) 25vw, 180px";
 
   return (
-    <Link
-      href={`/collections/${slug}`}
-      className="group flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-lg"
-    >
-      <div className="relative aspect-square overflow-hidden bg-gradient-to-br from-blue-50 to-slate-100">
+    <Link href={href} className="group flex flex-col items-center text-center">
+      <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-slate-100 transition group-hover:shadow-md">
         {main ? (
           <>
             <CloudImage
@@ -42,15 +40,14 @@ export default function CollectionCard({
             )}
           </>
         ) : (
-          <span className="flex h-full items-center justify-center text-5xl transition duration-500 group-hover:scale-110">
+          <span className="flex h-full items-center justify-center text-4xl transition duration-500 group-hover:scale-110 sm:text-5xl">
             {icon}
           </span>
         )}
       </div>
-      <div className="px-2.5 py-2.5 text-center">
-        <p className="line-clamp-1 text-xs font-semibold text-slate-800 sm:text-sm">{name}</p>
-        <p className="mt-0.5 text-[11px] font-semibold text-blue-800 group-hover:text-orange-500">Explore Now →</p>
-      </div>
+      <p className="mt-2 line-clamp-2 text-[10px] font-medium uppercase leading-snug tracking-wide text-slate-700 group-hover:text-brand-700 sm:text-[11px]">
+        {name}
+      </p>
     </Link>
   );
 }

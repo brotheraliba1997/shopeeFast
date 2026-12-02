@@ -10,7 +10,25 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  /* Storefront brand colour (dark teal) */
+  --color-brand-50: #eff8f6;
+  --color-brand-100: #d7eeea;
+  --color-brand-200: #b0dcd4;
+  --color-brand-300: #7fc2b7;
+  --color-brand-400: #4fa597;
+  --color-brand-500: #2f897c;
+  --color-brand-600: #216f64;
+  --color-brand-700: #1a5a52;
+  --color-brand-800: #124a44;
+  --color-brand-900: #0d3d38;
+  --color-brand-950: #072724;
+  --color-cream: #f7f2ea;
 }
+
+/* Horizontal product rails: hide the scrollbar (arrows / swipe scroll them) */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
 html {
   scroll-behavior: smooth;
@@ -35,3 +53,22 @@ body {
 .marquee {
   animation: marquee 40s linear infinite;
 }
+
+/* ---------- Urdu (right-to-left) store pages ---------- */
+.urdu {
+  /* Geist first: it has no Urdu letters, so English words/numbers use Geist and Urdu falls through to Nastaliq. */
+  font-family: var(--font-geist-sans), "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", sans-serif;
+  line-height: 2;
+}
+/* Nastaliq needs more room above/below the letters than Latin text. */
+.urdu :where(h1, h2, h3, .leading-tight, .leading-snug) { line-height: 1.9; }
+.urdu :where(.uppercase) { letter-spacing: 0; }
+/* Numbers, prices and the logo stay in the Latin font. */
+.urdu [dir="ltr"] { font-family: var(--font-geist-sans), Arial, sans-serif; line-height: 1.5; }
+
+/* Marquee runs the other way in right-to-left pages. */
+@keyframes marquee-rtl {
+  from { transform: translateX(0); }
+  to { transform: translateX(50%); }
+}
+[dir="rtl"] .marquee { animation-name: marquee-rtl; }

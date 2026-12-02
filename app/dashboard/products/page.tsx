@@ -2,9 +2,11 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { formatPrice, productImages, type Product } from "../../data/catalog";
+import { discountPercent, formatPrice, productImages, type Product } from "../../data/catalog";
 import { cloudinaryUrl } from "../../lib/images";
+import type { ProductVideo } from "../../lib/videos";
 import ImageUploader from "../_lib/ImageUploader";
+import VideoManager from "../_lib/VideoManager";
 import { slugify, useStore } from "../_lib/store";
 import { btn, Card, ConfirmDialog, EmptyState, Field, inputCls, Modal, PageHeader } from "../_lib/ui";
 
@@ -12,26 +14,34 @@ type Form = {
   name: string;
   slug: string;
   price: string;
+  comparePrice: string; // original price before discount; empty = no discount
   minQty: string;
   stock: string; // empty = not tracked
   icon: string;
   collection: string;
   images: string[]; // first = main image
+  videos: ProductVideo[];
   description: string;
+  nameUr: string;
+  descriptionUr: string;
 };
 
-const emptyForm: Form = { name: "", slug: "", price: "", minQty: "", stock: "", icon: "📦", collection: "", images: [], description: "" };
+const emptyForm: Form = { name: "", slug: "", price: "", comparePrice: "", minQty: "", stock: "", icon: "📦", collection: "", images: [], videos: [], description: "", nameUr: "", descriptionUr: "" };
 
 const toForm = (p: Product): Form => ({
   name: p.name,
   slug: p.slug,
   price: String(p.price),
+  comparePrice: p.comparePrice ? String(p.comparePrice) : "",
   minQty: p.minQty ? String(p.minQty) : "",
   stock: p.stock == null ? "" : String(p.stock),
   icon: p.icon,
   collection: p.collections[0] ?? "",
   images: productImages(p),
+  videos: p.videos ?? [],
   description: p.description ?? "",
+  nameUr: p.nameUr ?? "",
+  descriptionUr: p.descriptionUr ?? "",
 });
 
 function ProductsPageInner() {
@@ -47,7 +57,9 @@ function ProductsPageInner() {
   const [toDelete, setToDelete] = useState<Product | null>(null);
   const [toast, setToast] = useState("");
   const [openedFromQuery, setOpenedFromQuery] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [imagesBusy, setImagesBusy] = useState(false);
+  const [videosBusy, setVideosBusy] = useState(false);
+  const uploading = imagesBusy || videosBusy;
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -82,12 +94,14 @@ function ProductsPageInner() {
     if (uploading) return; // wait until images finish uploading
     const errs: typeof errors = {};
     const price = Number(form.price);
+    const comparePrice = form.comparePrice.trim() === "" ? undefined : Number(form.comparePrice);
     const minQty = form.minQty ? Number(form.minQty) : undefined;
     const stock = form.stock.trim() === "" ? undefined : Number(form.stock);
     if (!form.name.trim()) errs.name = "Name is required";
     if (!form.slug.trim()) errs.slug = "URL is required";
     else if (products.some((p) => p.slug === form.slug && p.slug !== editing)) errs.slug = "This URL is already used";
     if (!form.price || !(price > 0)) errs.price = "Enter a valid price";
+    if (comparePrice !== undefined && !(comparePrice > price)) errs.comparePrice = "Must be higher than the price (or leave empty)";
     if (minQty !== undefined && !(minQty >= 1)) errs.minQty = "Must be 1 or more";
     if (stock !== undefined && !(Number.isInteger(stock) && stock >= 0)) errs.stock = "Enter 0 or more (whole number)";
     if (!form.collection) errs.collection = "Choose a collection";
@@ -101,13 +115,17 @@ function ProductsPageInner() {
         slug: slugify(form.slug),
         name: form.name.trim(),
         price,
+        comparePrice,
         minQty,
         stock,
         icon: form.icon || "📦",
         collections: [form.collection],
         image: form.images[0],
         images: form.images.length > 1 ? form.images.slice(1) : undefined,
+        videos: form.videos.length ? form.videos : undefined,
         description: form.description.trim() || undefined,
+        nameUr: form.nameUr.trim() || undefined,
+        descriptionUr: form.descriptionUr.trim() || undefined,
       },
       editing || undefined,
     );
@@ -177,7 +195,15 @@ function ProductsPageInner() {
                       </div>
                     </td>
                     <td className="px-5 py-3 text-slate-600">{collectionName(p.collections[0])}</td>
-                    <td className="px-5 py-3 font-semibold text-slate-900">{formatPrice(p.price)}</td>
+                    <td className="px-5 py-3">
+                      <p className="font-semibold text-slate-900">{formatPrice(p.price)}</p>
+                      {discountPercent(p) > 0 && (
+                        <p className="text-xs">
+                          <span className="text-slate-400 line-through">{formatPrice(p.comparePrice!)}</span>{" "}
+                          <span className="rounded bg-red-50 px-1 font-bold text-red-600">-{discountPercent(p)}%</span>
+                        </p>
+                      )}
+                    </td>
                     <td className="px-5 py-3 text-slate-600">{p.minQty ?? "—"}</td>
                     <td className="px-5 py-3">
                       {p.stock == null ? (
@@ -211,7 +237,7 @@ function ProductsPageInner() {
           <>
             <button className={btn.secondary} onClick={close}>Cancel</button>
             <button className={btn.primary} type="submit" form="product-form" disabled={uploading}>
-              {uploading ? "Uploading images..." : editing ? "Save Changes" : "Add Product"}
+              {uploading ? (videosBusy ? "Uploading video..." : "Uploading images...") : editing ? "Save Changes" : "Add Product"}
             </button>
           </>
         }
@@ -236,6 +262,17 @@ function ProductsPageInner() {
           </div>
           <Field label="Price (Rs.) *" error={errors.price}>
             <input type="number" min="0" className={inputCls} value={form.price} onChange={(e) => set("price", e.target.value)} />
+          </Field>
+          <Field
+            label="Original price (Rs.) — for discount"
+            error={errors.comparePrice}
+            hint={
+              discountPercent({ price: Number(form.price), comparePrice: Number(form.comparePrice) }) > 0
+                ? `Website shows: -${discountPercent({ price: Number(form.price), comparePrice: Number(form.comparePrice) })}% and the original price crossed out`
+                : "Price before discount. Leave empty for no discount."
+            }
+          >
+            <input type="number" min="0" className={inputCls} value={form.comparePrice} onChange={(e) => set("comparePrice", e.target.value)} placeholder="e.g. 650" />
           </Field>
           <Field label="Stock (pieces)" error={errors.stock} hint="Leave empty to not track stock. Orders reduce it automatically.">
             <input type="number" min="0" className={inputCls} value={form.stock} onChange={(e) => set("stock", e.target.value)} placeholder="e.g. 100" />
@@ -262,13 +299,37 @@ function ProductsPageInner() {
               max={8}
               value={form.images}
               onChange={(images) => setForm((f) => ({ ...f, images }))}
-              onBusyChange={setUploading}
+              onBusyChange={setImagesBusy}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <span className="mb-1 block text-sm font-semibold text-slate-700">Product videos (optional)</span>
+            <p className="mb-2 text-xs text-slate-500">
+              Upload a short clip (max 1 minute) and/or paste a YouTube or TikTok link. Videos appear after the images on the product page.
+            </p>
+            <VideoManager
+              value={form.videos}
+              onChange={(videos) => setForm((f) => ({ ...f, videos }))}
+              onBusyChange={setVideosBusy}
             />
           </div>
           <div className="sm:col-span-2">
             <Field label="Description">
               <textarea rows={4} className={inputCls} value={form.description} onChange={(e) => set("description", e.target.value)} />
             </Field>
+          </div>
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 sm:col-span-2">
+            <p className="mb-2 text-sm font-semibold text-slate-700">
+              اردو (Urdu) <span className="font-normal text-slate-500">— optional. Shown on the Urdu website; if empty, English is shown.</span>
+            </p>
+            <div className="grid gap-3">
+              <Field label="Product name (Urdu)">
+                <input dir="rtl" lang="ur" className={inputCls} value={form.nameUr} onChange={(e) => set("nameUr", e.target.value)} placeholder="مثلاً: کسٹم پرنٹڈ مگ" />
+              </Field>
+              <Field label="Description (Urdu)">
+                <textarea dir="rtl" lang="ur" rows={3} className={inputCls} value={form.descriptionUr} onChange={(e) => set("descriptionUr", e.target.value)} />
+              </Field>
+            </div>
           </div>
         </form>
       </Modal>

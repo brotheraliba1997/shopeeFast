@@ -51,7 +51,7 @@ export default function ContactSettingsPage() {
       flash("Please fix the highlighted fields");
       return;
     }
-    const clean = { ...draft, phones, whatsapp, email: draft.email.trim(), announcement: draft.announcement.trim() };
+    const clean = { ...draft, phones, whatsapp, email: draft.email.trim(), announcement: draft.announcement.trim(), announcementUr: draft.announcementUr?.trim() || undefined };
     saveContact(clean);
     setDraft(clean);
     flash("Contact details saved");
@@ -144,6 +144,11 @@ export default function ContactSettingsPage() {
           <Field label="Text *" error={errors.announcement}>
             <textarea rows={3} className={inputCls} value={draft.announcement} onChange={(e) => set("announcement", e.target.value)} />
           </Field>
+          <div className="mt-3">
+            <Field label="Text in Urdu (optional)" hint="Shown on the Urdu website. If empty, the English text is shown.">
+              <textarea dir="rtl" lang="ur" rows={2} className={inputCls} value={draft.announcementUr ?? ""} onChange={(e) => set("announcementUr", e.target.value)} placeholder="مثلاً: کسٹم پرنٹنگ • بلک آرڈرز • ہول سیل ریٹ" />
+            </Field>
+          </div>
           <p className="mb-2 mt-4 text-xs font-semibold uppercase text-slate-500">Preview</p>
           <div className="overflow-hidden rounded-lg bg-blue-900 py-2 text-xs font-semibold tracking-wide text-white">
             <div className="marquee flex w-max gap-16 whitespace-nowrap">

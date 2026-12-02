@@ -1,10 +1,12 @@
 "use client";
 
 import { inStock, type Product } from "../../data/catalog";
+import { useLang } from "../../i18n/LangProvider";
 import { useCart } from "./CartProvider";
 
 export default function AddToCartButton({ product, className = "" }: { product: Product; className?: string }) {
   const { add } = useCart();
+  const { t } = useLang();
   const available = inStock(product);
   return (
     <button
@@ -24,7 +26,7 @@ export default function AddToCartButton({ product, className = "" }: { product: 
       }}
       className={className}
     >
-      {available ? "🛒 Add to Cart" : "Out of stock"}
+      {available ? t.addToCart : t.outOfStock}
     </button>
   );
 }

@@ -9,6 +9,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatPrice } from "../../data/catalog";
+import { useLang } from "../../i18n/LangProvider";
 import { cloudinaryUrl } from "../../lib/images";
 import { useCart } from "./CartProvider";
 
@@ -18,10 +19,11 @@ type Placed = { id: string; total: number; lines: string[] };
 
 const CUSTOMER_KEY = "sf_customer_v1";
 const field =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-black outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100";
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-black outline-none focus:border-brand-700 focus:ring-2 focus:ring-brand-100";
 
 export default function CartDrawer() {
   const { items, total, open, setOpen, setQty, remove, clear, whatsapp } = useCart();
+  const { t, lp } = useLang();
   const [step, setStep] = useState<Step>("cart");
   const [form, setForm] = useState<Customer>({ customer: "", phone: "", city: "", address: "", notes: "" });
   const [error, setError] = useState("");
@@ -72,7 +74,7 @@ export default function CartDrawer() {
         error?: string;
       };
       if (!res.ok || !data.id) {
-        setError(data.error || "Could not place the order. Please try again.");
+        setError(data.error || t.orderFailed);
         return;
       }
       try {
@@ -88,7 +90,7 @@ export default function CartDrawer() {
       clear();
       setStep("done");
     } catch {
-      setError("Network error — please check your internet and try again.");
+      setError(t.networkError);
     } finally {
       setSending(false);
     }
@@ -101,7 +103,7 @@ export default function CartDrawer() {
       )
     : "";
 
-  const title = step === "checkout" ? "Checkout" : step === "done" ? "Order placed" : `🛒 Your Cart (${items.length})`;
+  const title = step === "checkout" ? t.checkout : step === "done" ? t.orderPlaced : t.yourCart(items.length);
 
   return (
     <>
@@ -112,22 +114,22 @@ export default function CartDrawer() {
       <aside
         role="dialog"
         aria-modal="true"
-        aria-label="Shopping cart"
+        aria-label={t.shoppingCart}
         aria-hidden={!open}
-        className={`fixed inset-y-0 right-0 z-[100] flex w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 ${
-          open ? "translate-x-0" : "translate-x-full"
+        className={`fixed inset-y-0 end-0 z-[100] flex w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 ${
+          open ? "translate-x-0" : "translate-x-full rtl:-translate-x-full"
         }`}
       >
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <div className="flex items-center gap-2">
             {step === "checkout" && (
-              <button onClick={() => setStep("cart")} aria-label="Back to cart" className="text-lg text-slate-500 hover:text-slate-800">
-                ←
+              <button onClick={() => setStep("cart")} aria-label={t.backToCart} className="text-lg text-slate-500 hover:text-slate-800">
+                <span className="inline-block rtl:rotate-180">←</span>
               </button>
             )}
             <h2 className="text-lg font-bold text-slate-900">{title}</h2>
           </div>
-          <button onClick={close} aria-label="Close cart" className="text-2xl leading-none text-slate-400 hover:text-slate-700">
+          <button onClick={close} aria-label={t.closeCart} className="text-2xl leading-none text-slate-400 hover:text-slate-700">
             ×
           </button>
         </div>
@@ -136,24 +138,24 @@ export default function CartDrawer() {
         {step === "done" && placed && (
           <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
             <p className="text-5xl">✅</p>
-            <p className="mt-4 text-lg font-bold text-slate-900">Thank you! Your order is placed.</p>
+            <p className="mt-4 text-lg font-bold text-slate-900">{t.thankYou}</p>
             <p className="mt-1 text-slate-600">
-              Order number: <b className="text-blue-800">{placed.id}</b>
+              {t.orderNumber} <b className="text-brand-800">{placed.id}</b>
             </p>
             <p className="text-slate-600">
-              Total: <b>{formatPrice(placed.total)}</b>
+              {t.total}: <b dir="ltr">{formatPrice(placed.total)}</b>
             </p>
-            <p className="mt-4 text-sm text-slate-500">Send your order on WhatsApp so we can confirm it quickly.</p>
+            <p className="mt-4 text-sm text-slate-500">{t.sendOnWhatsAppHint}</p>
             <a
               href={`https://wa.me/${whatsapp}?text=${whatsappMessage}`}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-4 block w-full rounded-lg bg-green-600 py-3 font-semibold text-white hover:bg-green-700"
             >
-              Send order on WhatsApp
+              {t.sendOrderOnWhatsApp}
             </a>
             <button onClick={close} className="mt-3 text-sm font-semibold text-slate-500 hover:text-slate-800">
-              Continue shopping
+              {t.continueShopping}
             </button>
           </div>
         )}
@@ -162,9 +164,9 @@ export default function CartDrawer() {
         {step !== "done" && items.length === 0 && (
           <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
             <p className="text-5xl">🛒</p>
-            <p className="mt-4 font-semibold text-slate-800">Your cart is empty</p>
-            <button onClick={close} className="mt-4 rounded-full bg-blue-800 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-900">
-              Continue shopping
+            <p className="mt-4 font-semibold text-slate-800">{t.cartEmpty}</p>
+            <button onClick={close} className="mt-4 rounded-full bg-brand-800 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-900">
+              {t.continueShopping}
             </button>
           </div>
         )}
@@ -176,20 +178,20 @@ export default function CartDrawer() {
               {items.map((i) => (
                 <li key={i.slug} className="flex gap-3 py-4">
                   <Link
-                    href={`/products/${i.slug}`}
+                    href={lp(`/products/${i.slug}`)}
                     onClick={close}
                     className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50 text-2xl"
                   >
                     {i.image ? <img src={cloudinaryUrl(i.image, 160)} alt="" className="h-full w-full object-contain" /> : i.icon}
                   </Link>
                   <div className="min-w-0 flex-1">
-                    <Link href={`/products/${i.slug}`} onClick={close} className="line-clamp-2 text-sm font-semibold text-slate-800 hover:text-blue-800">
+                    <Link href={lp(`/products/${i.slug}`)} onClick={close} className="line-clamp-2 text-sm font-semibold text-slate-800 hover:text-brand-800">
                       {i.name}
                     </Link>
-                    <p className="mt-0.5 text-xs text-slate-500">{formatPrice(i.price)} each</p>
+                    <p className="mt-0.5 text-xs text-slate-500"><span dir="ltr">{formatPrice(i.price)}</span> {t.each}</p>
                     <div className="mt-2 flex items-center gap-2">
                       <div className="flex items-center overflow-hidden rounded-md border border-slate-300">
-                        <button aria-label="Decrease" onClick={() => setQty(i.slug, i.qty - 1)} className="px-2.5 py-1 font-bold text-black hover:bg-slate-100">−</button>
+                        <button aria-label={t.decrease} onClick={() => setQty(i.slug, i.qty - 1)} className="px-2.5 py-1 font-bold text-black hover:bg-slate-100">−</button>
                         <input
                           type="number"
                           min={i.minQty}
@@ -198,30 +200,30 @@ export default function CartDrawer() {
                           onChange={(e) => setQty(i.slug, Number(e.target.value))}
                           className="w-14 border-x border-slate-300 bg-white py-1 text-center text-sm font-semibold text-black outline-none"
                         />
-                        <button aria-label="Increase" onClick={() => setQty(i.slug, i.qty + 1)} className="px-2.5 py-1 font-bold text-black hover:bg-slate-100">+</button>
+                        <button aria-label={t.increase} onClick={() => setQty(i.slug, i.qty + 1)} className="px-2.5 py-1 font-bold text-black hover:bg-slate-100">+</button>
                       </div>
                       <button onClick={() => remove(i.slug)} className="text-xs font-semibold text-red-600 hover:underline">
-                        Remove
+                        {t.remove}
                       </button>
                     </div>
-                    {i.minQty > 1 && <p className="mt-1 text-[11px] text-orange-600">Min. {i.minQty} pcs</p>}
-                    {i.stock != null && i.qty >= i.stock && <p className="mt-1 text-[11px] text-red-600">Only {i.stock} in stock</p>}
+                    {i.minQty > 1 && <p className="mt-1 text-[11px] text-orange-600">{t.minPcs(i.minQty)}</p>}
+                    {i.stock != null && i.qty >= i.stock && <p className="mt-1 text-[11px] text-red-600">{t.onlyInStock(i.stock)}</p>}
                   </div>
-                  <p className="shrink-0 text-sm font-bold text-slate-900">{formatPrice(i.price * i.qty)}</p>
+                  <p className="shrink-0 text-sm font-bold text-slate-900" dir="ltr">{formatPrice(i.price * i.qty)}</p>
                 </li>
               ))}
             </ul>
 
             <div className="space-y-3 border-t border-slate-100 px-5 py-4" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
               <div className="flex justify-between text-base">
-                <span className="font-semibold text-slate-700">Total</span>
-                <span className="font-extrabold text-blue-800">{formatPrice(total)}</span>
+                <span className="font-semibold text-slate-700">{t.total}</span>
+                <span className="font-extrabold text-brand-800" dir="ltr">{formatPrice(total)}</span>
               </div>
               <button onClick={goCheckout} className="block w-full rounded-lg bg-orange-500 py-3 text-center font-semibold text-white hover:bg-orange-600">
-                Place Order →
+                {t.placeOrder}
               </button>
               <button onClick={clear} className="w-full text-center text-xs font-semibold text-slate-500 hover:text-red-600">
-                Clear cart
+                {t.clearCart}
               </button>
             </div>
           </>
@@ -232,14 +234,14 @@ export default function CartDrawer() {
           <form onSubmit={placeOrder} className="flex flex-1 flex-col overflow-hidden">
             <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
               <p className="text-sm text-slate-600">
-                {items.length} product{items.length > 1 ? "s" : ""} · Total <b className="text-blue-800">{formatPrice(total)}</b>
+                {t.productsInCart(items.length)} <b className="text-brand-800" dir="ltr">{formatPrice(total)}</b>
               </p>
               <label className="block">
-                <span className="mb-1 block text-sm font-semibold text-slate-700">Full name *</span>
+                <span className="mb-1 block text-sm font-semibold text-slate-700">{t.fullName}</span>
                 <input required className={field} value={form.customer} onChange={(e) => setForm({ ...form, customer: e.target.value })} autoComplete="name" />
               </label>
               <label className="block">
-                <span className="mb-1 block text-sm font-semibold text-slate-700">Phone / WhatsApp *</span>
+                <span className="mb-1 block text-sm font-semibold text-slate-700">{t.phoneWhatsApp}</span>
                 <input
                   required
                   type="tel"
@@ -251,21 +253,21 @@ export default function CartDrawer() {
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-sm font-semibold text-slate-700">City *</span>
+                <span className="mb-1 block text-sm font-semibold text-slate-700">{t.city}</span>
                 <input required className={field} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} autoComplete="address-level2" />
               </label>
               <label className="block">
-                <span className="mb-1 block text-sm font-semibold text-slate-700">Delivery address</span>
+                <span className="mb-1 block text-sm font-semibold text-slate-700">{t.deliveryAddress}</span>
                 <textarea rows={2} className={field} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} autoComplete="street-address" />
               </label>
               <label className="block">
-                <span className="mb-1 block text-sm font-semibold text-slate-700">Notes</span>
+                <span className="mb-1 block text-sm font-semibold text-slate-700">{t.notes}</span>
                 <textarea
                   rows={2}
                   className={field}
                   value={form.notes}
                   onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                  placeholder="Logo / printing details, delivery date…"
+                  placeholder={t.notesPlaceholder}
                 />
               </label>
               {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{error}</p>}
@@ -276,9 +278,9 @@ export default function CartDrawer() {
                 disabled={sending}
                 className="block w-full rounded-lg bg-orange-500 py-3 text-center font-semibold text-white hover:bg-orange-600 disabled:opacity-60"
               >
-                {sending ? "Placing order..." : `Confirm Order · ${formatPrice(total)}`}
+                {sending ? t.placingOrder : t.confirmOrder(formatPrice(total))}
               </button>
-              <p className="mt-2 text-center text-[11px] text-slate-500">Payment on confirmation. We&apos;ll contact you on WhatsApp.</p>
+              <p className="mt-2 text-center text-[11px] text-slate-500">{t.paymentNote}</p>
             </div>
           </form>
         )}

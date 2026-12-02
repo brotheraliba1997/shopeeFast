@@ -81,6 +81,9 @@ export default function BannersPage() {
       cta: form.cta.trim(),
       href: form.href.trim(),
       image: form.image?.trim() || undefined,
+      titleUr: form.titleUr?.trim() || undefined,
+      subtitleUr: form.subtitleUr?.trim() || undefined,
+      ctaUr: form.ctaUr?.trim() || undefined,
     });
     flash(isEdit ? "Banner updated" : "Banner added");
     reset();
@@ -174,6 +177,25 @@ export default function BannersPage() {
                 onChange={(urls) => set("image", urls[0] ?? "")}
                 onBusyChange={setUploading}
               />
+            </div>
+
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 sm:col-span-2">
+              <p className="mb-2 text-sm font-semibold text-slate-700">
+                اردو (Urdu) <span className="font-normal text-slate-500">— optional. Shown on the Urdu website; if empty, English is shown.</span>
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Title (Urdu)">
+                  <input dir="rtl" lang="ur" className={inputCls} value={form.titleUr ?? ""} onChange={(e) => set("titleUr", e.target.value)} placeholder="مثلاً: کارپوریٹ گفٹ باکسز" />
+                </Field>
+                <Field label="Button text (Urdu)">
+                  <input dir="rtl" lang="ur" className={inputCls} value={form.ctaUr ?? ""} onChange={(e) => set("ctaUr", e.target.value)} placeholder="مثلاً: ابھی خریدیں" />
+                </Field>
+                <div className="sm:col-span-2">
+                  <Field label="Subtitle (Urdu)">
+                    <textarea dir="rtl" lang="ur" rows={2} className={inputCls} value={form.subtitleUr ?? ""} onChange={(e) => set("subtitleUr", e.target.value)} />
+                  </Field>
+                </div>
+              </div>
             </div>
 
             <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">

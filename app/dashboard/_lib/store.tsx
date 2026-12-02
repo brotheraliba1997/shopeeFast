@@ -69,6 +69,7 @@ type Store = Data & {
   deleteProduct: (slug: string) => Promise<boolean>;
   saveCollection: (c: Collection, originalSlug?: string) => Promise<boolean>;
   deleteCollection: (slug: string) => Promise<boolean>;
+  reorderCollections: (slugs: string[]) => Promise<boolean>;
   createOrder: (input: OrderInput) => Promise<ServerResult>;
   updateOrder: (id: string, input: OrderInput) => Promise<ServerResult>;
   setOrderStatus: (o: Order, status: OrderStatus) => Promise<ServerResult>;
@@ -237,6 +238,17 @@ export function DashboardStoreProvider({
               : d.products,
         }),
         () => (exists ? api("PUT", `/api/admin/collections/${enc(key)}`, c) : api("POST", "/api/admin/collections", c)),
+      );
+    },
+
+    // New order of all collections (by slug) — the store menu and home page follow it.
+    reorderCollections: (slugs) => {
+      const bySlug = new Map(data.collections.map((c) => [c.slug, c]));
+      const collections = slugs.flatMap((s) => bySlug.get(s) ?? []);
+      if (collections.length !== data.collections.length) return Promise.resolve(false);
+      return run(
+        (d) => ({ ...d, collections }),
+        () => api("PUT", "/api/admin/reorder", { resource: "collections", keys: slugs }),
       );
     },
 

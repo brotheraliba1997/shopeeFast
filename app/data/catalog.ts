@@ -2,18 +2,23 @@
 //   /collections/<slug>   and   /products/<slug>
 // Images: put files in /public/products/ and set `image: "/products/<file>"`.
 
+import type { ProductVideo } from "../lib/videos";
+
 export type Collection = {
   slug: string;
   name: string;
   icon: string;
   description: string;
   images?: string[]; // [0] = tile image, [1] = image shown on hover
+  nameUr?: string; // Urdu (optional; English is shown when empty)
+  descriptionUr?: string;
 };
 
 export type Product = {
   slug: string;
   name: string;
   price: number;
+  comparePrice?: number; // original price before discount (shown crossed out); not set = no discount
   minQty?: number;
   icon: string;
   collections: string[];
@@ -22,12 +27,18 @@ export type Product = {
   description?: string;
   features?: string[];
   stock?: number; // pieces in stock; not set = not tracked (unlimited)
+  videos?: ProductVideo[]; // uploaded clips and/or YouTube / TikTok links, shown in the gallery
+  nameUr?: string; // Urdu (optional; English is shown when empty)
+  descriptionUr?: string;
 };
 
 // Can at least the minimum quantity be ordered?
 export const inStock = (p: Pick<Product, "stock" | "minQty">) => p.stock == null || p.stock >= (p.minQty ?? 1);
 
 export const ALL_PRODUCTS_SLUG = "customized-gifts-products";
+
+// How many collections the store menu shows directly; the rest go under "More".
+export const NAV_LIMIT = 5;
 
 export const collections: Collection[] = [
   {
@@ -130,19 +141,9 @@ export const productsInCollection = (cat: Catalog, slug: string) =>
 export const productImages = (p: Product) =>
   [...new Set([p.image, ...(p.images ?? [])].filter((s): s is string => Boolean(s)))];
 
-export const productDescription = (p: Product) =>
-  p.description ??
-  `Get the ${p.name} customized with your company logo or design. Ideal for corporate gifting, events, promotions and giveaways. ` +
-    `We offer high-quality printing, bulk order discounts at wholesale rates and nationwide delivery across Pakistan.`;
-
-export const productFeatures = (p: Product) =>
-  p.features ?? [
-    "Custom logo / name printing available",
-    "Premium quality material",
-    p.minQty ? `Minimum order: ${p.minQty} pieces` : "Bulk orders welcome",
-    "Wholesale rates on bulk quantities",
-    "Nationwide delivery",
-  ];
+// Discount in whole percent (e.g. 8 for "-8%"), or 0 when there is no discount.
+export const discountPercent = (p: Pick<Product, "price" | "comparePrice">) =>
+  p.comparePrice && p.comparePrice > p.price ? Math.round(((p.comparePrice - p.price) / p.comparePrice) * 100) : 0;
 
 export const formatPrice = (n: number) =>
   "Rs." + n.toLocaleString("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
