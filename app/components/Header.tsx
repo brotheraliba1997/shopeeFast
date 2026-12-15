@@ -79,8 +79,8 @@ export default function Header({
         </button>
 
         <Link href={lp("/")} dir="ltr" className="shrink-0 text-xl font-extrabold tracking-tight sm:text-2xl">
-          <span className="text-brand-800">Shopee</span>
-          <span className="text-orange-500">Fast</span>
+          <span className="text-brand-800">KTM</span>{" "}
+          <span className="text-orange-500">Traders</span>
         </Link>
 
         <form className="hidden flex-1 md:flex" role="search" onSubmit={(e) => e.preventDefault()}>

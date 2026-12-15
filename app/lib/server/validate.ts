@@ -222,19 +222,23 @@ export function bill(raw: unknown): Bill {
 
 export function banner(raw: unknown): Banner {
   const r = obj(raw);
+  const imageOnly = r.imageOnly === true;
+  const image = imageUrl(r.image, "Image");
+  if (imageOnly && !image) throw new ValidationError("An image-only banner needs an image");
   return {
     id: id(r.id, "Banner ID"),
-    title: str(r.title, "Title", { required: true, max: 120 }),
+    title: str(r.title, "Title", { required: !imageOnly, max: 120 }),
     subtitle: str(r.subtitle, "Subtitle", { max: 300 }),
     cta: str(r.cta, "Button text", { max: 40 }),
     href: str(r.href, "Button link", { max: 500 }),
     bg: str(r.bg, "Background", { max: 120 }),
     icon: str(r.icon, "Icon", { max: 16 }),
-    image: imageUrl(r.image, "Image"),
+    image,
     active: r.active !== false,
     titleUr: optStr(r.titleUr, "Urdu title", 120),
     subtitleUr: optStr(r.subtitleUr, "Urdu subtitle", 300),
     ctaUr: optStr(r.ctaUr, "Urdu button text", 40),
+    imageOnly: imageOnly || undefined,
   };
 }
 

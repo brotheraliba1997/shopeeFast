@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- admin preview of arbitrary image paths */
 
 import { useState } from "react";
+import { bannerStyle } from "../../lib/banner";
 import { cloudinaryUrl } from "../../lib/images";
 import ImageUploader from "../_lib/ImageUploader";
 import { BANNER_BACKGROUNDS, useStore, type Banner } from "../_lib/store";
@@ -18,15 +19,34 @@ const emptyBanner = (): Banner => ({
   icon: "🎁",
   image: "",
   active: true,
+  // New banners start as image only; text, button, icon and colour are added with a checkbox.
+  imageOnly: true,
 });
 
 // Same look as the home page hero slide
 function BannerPreview({ b, small }: { b: Banner; small?: boolean }) {
+  if (b.imageOnly) {
+    return (
+      // Full preview shows the whole image at its own shape, like the home page; list thumbnails are cropped.
+      <div className={`relative overflow-hidden rounded-xl bg-slate-100 ${small ? "h-24" : b.image ? "" : "min-h-[220px]"}`}>
+        {b.image ? (
+          <img
+            src={cloudinaryUrl(b.image, small ? 600 : 1200, small ? undefined : 90)}
+            alt=""
+            className={small ? "absolute inset-0 h-full w-full object-cover" : "block h-auto w-full"}
+          />
+        ) : (
+          <span className="absolute inset-0 flex items-center justify-center text-sm text-slate-400">Upload an image</span>
+        )}
+      </div>
+    );
+  }
+  const look = bannerStyle(b);
   return (
-    <div className={`relative flex items-center overflow-hidden rounded-xl bg-gradient-to-r ${b.bg} ${small ? "h-24" : "min-h-[220px]"}`}>
-      {b.image && <img src={cloudinaryUrl(b.image, small ? 600 : 1200)} alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />}
+    <div className={`relative flex items-center overflow-hidden rounded-xl ${look.box} ${small ? "h-24" : "min-h-[220px]"}`}>
+      {b.image && <img src={cloudinaryUrl(b.image, small ? 600 : 1200)} alt="" className={`absolute inset-0 h-full w-full object-cover ${look.image}`} />}
       <div className={`relative flex w-full items-center justify-between gap-4 ${small ? "px-4" : "px-8 py-8"}`}>
-        <div className="min-w-0 text-white">
+        <div className={`min-w-0 text-white ${look.text}`}>
           {!small && (
             <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-orange-300">ShopeeFast Print Solutions</p>
           )}
@@ -48,7 +68,7 @@ export default function BannersPage() {
   const { banners, collections, saveBanner, deleteBanner, moveBanner } = useStore();
 
   const [form, setForm] = useState<Banner>(emptyBanner);
-  const [errors, setErrors] = useState<{ title?: string; href?: string }>({});
+  const [errors, setErrors] = useState<{ title?: string; href?: string; image?: string }>({});
   const [toDelete, setToDelete] = useState<Banner | null>(null);
   const [toast, setToast] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -68,8 +88,12 @@ export default function BannersPage() {
     e.preventDefault();
     if (uploading) return;
     const errs: typeof errors = {};
-    if (!form.title.trim()) errs.title = "Title is required";
-    if (form.cta.trim() && !form.href.trim()) errs.href = "Add a link for the button";
+    if (form.imageOnly) {
+      if (!form.image?.trim()) errs.image = "Upload an image for an image-only banner";
+    } else {
+      if (!form.title.trim()) errs.title = "Title is required";
+      if (form.cta.trim() && !form.href.trim()) errs.href = "Add a link for the button";
+    }
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
@@ -84,6 +108,7 @@ export default function BannersPage() {
       titleUr: form.titleUr?.trim() || undefined,
       subtitleUr: form.subtitleUr?.trim() || undefined,
       ctaUr: form.ctaUr?.trim() || undefined,
+      imageOnly: form.imageOnly || undefined,
     });
     flash(isEdit ? "Banner updated" : "Banner added");
     reset();
@@ -119,6 +144,52 @@ export default function BannersPage() {
 
           <form onSubmit={submit} className="mt-5 grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
+              <span className="mb-1 block text-sm font-semibold text-slate-700">Banner image{form.imageOnly ? " *" : " (optional)"}</span>
+              <p className="mb-2 text-xs text-slate-500">Wide images (e.g. 1600×600) look best.</p>
+              <ImageUploader
+                folder="banners"
+                max={1}
+                value={form.image ? [form.image] : []}
+                onChange={(urls) => set("image", urls[0] ?? "")}
+                onBusyChange={setUploading}
+              />
+              {errors.image && <p className="mt-1 text-xs font-semibold text-red-600">{errors.image}</p>}
+            </div>
+
+            <label className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50/60 p-3 text-sm text-slate-700 sm:col-span-2">
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-blue-800" checked={!form.imageOnly} onChange={(e) => set("imageOnly", !e.target.checked)} />
+              <span>
+                <b>Add text, button, icon and colour</b>
+                <span className="block text-xs text-slate-500">Leave unticked to show only the image, with nothing on it.</span>
+              </span>
+            </label>
+
+            {form.imageOnly && (
+              <>
+                <Field label="Open this page when the banner is clicked">
+                  <select className={inputCls} value={form.href === "" ? "__none" : linkOptions.some((o) => o.href === form.href) ? form.href : "__custom"} onChange={(e) => {
+                    const v = e.target.value;
+                    // "/" starts a custom URL (any value not in the list shows the Custom URL box)
+                    set("href", v === "__none" ? "" : v === "__custom" ? "/" : v);
+                  }}>
+                    <option value="__none">No link</option>
+                    {linkOptions.map((o) => (
+                      <option key={o.href} value={o.href}>{o.label}</option>
+                    ))}
+                    <option value="__custom">Custom URL...</option>
+                  </select>
+                </Field>
+                {form.href !== "" && !linkOptions.some((o) => o.href === form.href) && (
+                  <Field label="Custom URL">
+                    <input className={inputCls} value={form.href} onChange={(e) => set("href", e.target.value)} placeholder="/products/mat-mug" />
+                  </Field>
+                )}
+              </>
+            )}
+
+            {!form.imageOnly && (
+              <>
+            <div className="sm:col-span-2">
               <Field label="Title *" error={errors.title}>
                 <input className={inputCls} value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Corporate Gift Boxes" />
               </Field>
@@ -148,8 +219,17 @@ export default function BannersPage() {
             )}
 
             <div className="sm:col-span-2">
-              <span className="mb-1 block text-sm font-semibold text-slate-700">Background</span>
-              <div className="grid grid-cols-4 gap-2">
+              <span className="mb-1 block text-sm font-semibold text-slate-700">Background colour</span>
+              <p className="mb-2 text-xs text-slate-500">Choose &ldquo;No colour&rdquo; to show the uploaded image as it is, without any colour over it.</p>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                <button
+                  type="button"
+                  title="No colour (transparent)"
+                  onClick={() => set("bg", "")}
+                  className={`flex h-10 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-[repeating-conic-gradient(#e2e8f0_0%_25%,#fff_0%_50%)] bg-[length:12px_12px] text-xs font-semibold text-slate-700 ${form.bg === "" ? "ring-2 ring-orange-500 ring-offset-2" : ""}`}
+                >
+                  <span className="rounded bg-white/90 px-1.5 py-0.5">No colour</span>
+                </button>
                 {BANNER_BACKGROUNDS.map((bg) => (
                   <button
                     key={bg.value}
@@ -167,17 +247,6 @@ export default function BannersPage() {
             <Field label="Icon">
               <input className={inputCls} maxLength={4} value={form.icon} onChange={(e) => set("icon", e.target.value)} />
             </Field>
-            <div className="sm:col-span-2">
-              <span className="mb-1 block text-sm font-semibold text-slate-700">Background image (optional)</span>
-              <p className="mb-2 text-xs text-slate-500">Shown behind the text, blended with the background colour. Wide images (e.g. 1600×600) look best.</p>
-              <ImageUploader
-                folder="banners"
-                max={1}
-                value={form.image ? [form.image] : []}
-                onChange={(urls) => set("image", urls[0] ?? "")}
-                onBusyChange={setUploading}
-              />
-            </div>
 
             <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 sm:col-span-2">
               <p className="mb-2 text-sm font-semibold text-slate-700">
@@ -197,6 +266,8 @@ export default function BannersPage() {
                 </div>
               </div>
             </div>
+              </>
+            )}
 
             <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
               <input type="checkbox" className="h-4 w-4 accent-blue-800" checked={form.active} onChange={(e) => set("active", e.target.checked)} />

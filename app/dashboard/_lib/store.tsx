@@ -67,6 +67,7 @@ const enc = encodeURIComponent;
 type Store = Data & {
   saveProduct: (p: Product, originalSlug?: string) => Promise<boolean>;
   deleteProduct: (slug: string) => Promise<boolean>;
+  deleteProducts: (slugs: string[]) => Promise<boolean>;
   saveCollection: (c: Collection, originalSlug?: string) => Promise<boolean>;
   deleteCollection: (slug: string) => Promise<boolean>;
   reorderCollections: (slugs: string[]) => Promise<boolean>;
@@ -74,6 +75,7 @@ type Store = Data & {
   updateOrder: (id: string, input: OrderInput) => Promise<ServerResult>;
   setOrderStatus: (o: Order, status: OrderStatus) => Promise<ServerResult>;
   deleteOrder: (id: string) => Promise<ServerResult>;
+  deleteOrders: (ids: string[]) => Promise<BulkResult>;
   generateBill: (orderId: string) => Promise<ServerResult>;
   saveBanner: (b: Banner) => Promise<boolean>;
   deleteBanner: (id: string) => Promise<boolean>;
@@ -81,6 +83,7 @@ type Store = Data & {
   saveContact: (c: ContactSettings) => Promise<boolean>;
   saveBill: (b: Bill) => Promise<boolean>;
   deleteBill: (id: string) => Promise<boolean>;
+  deleteBills: (ids: string[]) => Promise<boolean>;
   nextBillId: () => string;
   saveBillSettings: (s: BillSettings) => Promise<boolean>;
 };
@@ -108,6 +111,7 @@ export const orderToInput = (o: Order): OrderInput => ({
   items: o.items.map((i) => ({ productSlug: i.productSlug, qty: i.qty, price: i.price })),
 });
 
+export type BulkResult = { ok: true; deleted: number; failed: string[] } | { ok: false; error: string };
 export type ServerResult = { ok: true; id: string; billId?: string } | { ok: false; error: string };
 
 const StoreContext = createContext<Store | null>(null);
@@ -225,6 +229,14 @@ export function DashboardStoreProvider({
         () => api("DELETE", `/api/admin/products/${enc(slug)}`),
       ),
 
+    deleteProducts: (slugs) => {
+      const gone = new Set(slugs);
+      return run(
+        (d) => ({ ...d, products: d.products.filter((p) => !gone.has(p.slug)) }),
+        () => api("DELETE", "/api/admin/products", { keys: slugs }),
+      );
+    },
+
     saveCollection: (c, originalSlug) => {
       const key = originalSlug ?? c.slug;
       const exists = data.collections.some((x) => x.slug === key);
@@ -278,6 +290,23 @@ export function DashboardStoreProvider({
       ),
 
     deleteOrder: (id) => serverCall(() => api("DELETE", `/api/admin/orders/${enc(id)}`).then(() => ({ id }))),
+
+    // Many orders: stock goes back and bills are deleted on the server, then everything reloads.
+    deleteOrders: async (ids) => {
+      setSaving((n) => n + 1);
+      try {
+        const r = await api<{ deleted: number; failed: string[] }>("DELETE", "/api/admin/orders", { keys: ids });
+        await load();
+        return { ok: true, deleted: r.deleted, failed: r.failed ?? [] };
+      } catch (e) {
+        const err = e as ApiError;
+        if (err.status === 401) onUnauthorized();
+        await load();
+        return { ok: false, error: err.message || "Could not delete orders" };
+      } finally {
+        setSaving((n) => n - 1);
+      }
+    },
 
     generateBill: (id) =>
       serverCall(async () => {
@@ -334,6 +363,18 @@ export function DashboardStoreProvider({
         }),
         () => api("DELETE", `/api/admin/bills/${enc(id)}`),
       ),
+
+    deleteBills: (ids) => {
+      const gone = new Set(ids);
+      return run(
+        (d) => ({
+          ...d,
+          bills: d.bills.filter((b) => !gone.has(b.id)),
+          orders: d.orders.map((o) => (o.billId && gone.has(o.billId) ? { ...o, billId: undefined } : o)),
+        }),
+        () => api("DELETE", "/api/admin/bills", { keys: ids }),
+      );
+    },
 
     nextBillId: () => {
       const max = data.bills.reduce((m, b) => Math.max(m, Number(b.id.replace(/\D/g, "")) || 0), 0);

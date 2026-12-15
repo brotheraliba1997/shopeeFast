@@ -8,6 +8,7 @@ import { useLang } from "../i18n/LangProvider";
 import { ChevronLeft, ChevronRight } from "./icons";
 import { cloudinaryUrl } from "../lib/images";
 import type { Banner } from "../lib/types";
+import { bannerStyle } from "../lib/banner";
 
 // Banner slider. `slides` are already in the page language (see localizeBanners).
 export default function HeroSlider({ slides }: { slides: Banner[] }) {
@@ -34,15 +35,35 @@ export default function HeroSlider({ slides }: { slides: Banner[] }) {
           // Right-to-left: slides run from right to left, so move the other way.
           style={{ transform: `translateX(${rtl ? "" : "-"}${current * 100}%)` }}
         >
-          {slides.map((s, i) => (
+          {slides.map((s, i) => {
+            if (s.imageOnly) {
+              // Image only: no text, button, icon or colour. The whole image is the link, if one is set.
+              return (
+                // Shown at the image's own shape (nothing cropped), sharp on large/retina screens.
+                <div key={s.id} aria-hidden={i !== current} className="relative flex w-full shrink-0 items-center bg-slate-100">
+                  {s.image ? (
+                    <img src={cloudinaryUrl(s.image, 2560, 90)} alt={s.title} className="block h-auto w-full" />
+                  ) : (
+                    <div className="min-h-[320px] md:min-h-[420px]" />
+                  )}
+                  {s.href && (
+                    <Link href={lp(s.href)} tabIndex={i === current ? 0 : -1} className="absolute inset-0">
+                      <span className="sr-only">{s.title || s.cta || s.href}</span>
+                    </Link>
+                  )}
+                </div>
+              );
+            }
+            const look = bannerStyle(s);
+            return (
             <div
               key={s.id}
               aria-hidden={i !== current}
-              className={`relative flex min-h-[320px] w-full shrink-0 items-center bg-gradient-to-r ${s.bg} md:min-h-[420px]`}
+              className={`relative flex min-h-[320px] w-full shrink-0 items-center ${look.box} md:min-h-[420px]`}
             >
-              {s.image && <img src={cloudinaryUrl(s.image, 1920)} alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />}
+              {s.image && <img src={cloudinaryUrl(s.image, 1920)} alt="" className={`absolute inset-0 h-full w-full object-cover ${look.image}`} />}
               <div className="relative mx-auto flex w-full max-w-7xl items-center justify-between gap-8 px-6 py-12 sm:px-16">
-                <div className="max-w-xl text-white">
+                <div className={`max-w-xl text-white ${look.text}`}>
                   <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-orange-300">{t.brandLine}</p>
                   {i === 0 ? (
                     <h1 className="text-3xl font-extrabold leading-tight md:text-5xl">{s.title}</h1>
@@ -63,7 +84,8 @@ export default function HeroSlider({ slides }: { slides: Banner[] }) {
                 <div className="hidden text-[160px] drop-shadow-2xl md:block">{s.icon}</div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {count > 1 && (

@@ -54,8 +54,8 @@ export default function Footer({
         <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <p className="text-2xl font-extrabold" dir="ltr">
-              <span className="text-white">Shopee</span>
-              <span className="text-orange-400">Fast</span>
+              <span className="text-white">KTM</span>{" "}
+              <span className="text-orange-400">Traders</span>
             </p>
             <p className="mt-3 text-sm leading-relaxed text-brand-100">
               {t.footerAbout}

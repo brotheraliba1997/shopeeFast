@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { useState } from "react";
 import BillSettingsModal from "../_lib/BillSettingsModal";
+import { BulkBar, RowBox, SelectAllBox, useSelection } from "../_lib/bulk";
 import { rs, splitDateTime } from "../_lib/billFormat";
 import { BILL_STATUSES, billTotals, useStore, type Bill, type BillStatus } from "../_lib/store";
 import { btn, Card, ConfirmDialog, EmptyState, inputCls, PageHeader, StatusBadge } from "../_lib/ui";
 
 export default function BillsPage() {
-  const { bills, billSettings, saveBill, deleteBill, nextBillId } = useStore();
+  const { bills, billSettings, saveBill, deleteBill, deleteBills, nextBillId } = useStore();
   const [tab, setTab] = useState<BillStatus | "All">("All");
   const [query, setQuery] = useState("");
   const [toDelete, setToDelete] = useState<Bill | null>(null);
+  const [bulkDelete, setBulkDelete] = useState<{ ids: string[]; all: boolean } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [busy, setBusy] = useState("");
   const [toast, setToast] = useState("");
@@ -39,6 +41,7 @@ export default function BillsPage() {
       (tab === "All" || b.status === tab) &&
       (!q || b.id.toLowerCase().includes(q) || b.customer.name.toLowerCase().includes(q) || b.customer.phone.includes(q)),
   );
+  const sel = useSelection(list.map((b) => b.id));
   const count = (s: BillStatus | "All") => (s === "All" ? bills.length : bills.filter((b) => b.status === s).length);
 
   return (
@@ -78,6 +81,16 @@ export default function BillsPage() {
           />
         </div>
 
+        <BulkBar
+          selected={sel.selected.length}
+          total={list.length}
+          noun="bills"
+          filtered={list.length !== bills.length}
+          onDeleteSelected={() => setBulkDelete({ ids: sel.selected, all: false })}
+          onDeleteAll={() => setBulkDelete({ ids: list.map((b) => b.id), all: true })}
+          onClear={sel.clear}
+        />
+
         {list.length === 0 ? (
           <EmptyState icon="💵" text={bills.length ? "No bills match." : "No bills yet. Click “Create Bill” to make one."} />
         ) : (
@@ -85,6 +98,9 @@ export default function BillsPage() {
             <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
+                  <th className="w-10 py-3 pl-5">
+                    <SelectAllBox all={sel.allSelected} some={sel.someSelected} onChange={sel.toggleAll} />
+                  </th>
                   <th className="px-5 py-3">Invoice</th>
                   <th className="px-5 py-3">Date & Time</th>
                   <th className="px-5 py-3">Customer</th>
@@ -99,7 +115,10 @@ export default function BillsPage() {
                 {list.map((b) => {
                   const { date, time } = splitDateTime(b.dateTime);
                   return (
-                    <tr key={b.id} className="hover:bg-slate-50">
+                    <tr key={b.id} className={sel.isSelected(b.id) ? "bg-blue-50/60" : "hover:bg-slate-50"}>
+                      <td className="py-3 pl-5">
+                        <RowBox checked={sel.isSelected(b.id)} onChange={() => sel.toggle(b.id)} label={`Select bill ${b.id}`} />
+                      </td>
                       <td className="px-5 py-3">
                         <p className="font-semibold text-slate-900">{b.id}</p>
                         {b.orderId && (
@@ -170,6 +189,30 @@ export default function BillsPage() {
           if (toDelete) deleteBill(toDelete.id);
           setToDelete(null);
           flash("Bill deleted");
+        }}
+      />
+
+      <ConfirmDialog
+        open={bulkDelete !== null}
+        title={bulkDelete?.all ? "Delete all bills?" : "Delete selected bills?"}
+        confirmLabel={`Delete ${bulkDelete?.ids.length ?? 0}`}
+        message={
+          <>
+            {bulkDelete?.all ? (
+              <>Delete <b>all {bulkDelete.ids.length}</b> bills{bulkDelete.ids.length !== bills.length ? " shown in this list" : ""}?</>
+            ) : (
+              <>Delete the <b>{bulkDelete?.ids.length}</b> selected bill(s)?</>
+            )}{" "}
+            Their orders are kept and can get a new bill with &ldquo;Generate Bill&rdquo;. This cannot be undone.
+          </>
+        }
+        onCancel={() => setBulkDelete(null)}
+        onConfirm={async () => {
+          const b = bulkDelete;
+          setBulkDelete(null);
+          if (!b) return;
+          sel.clear();
+          if (await deleteBills(b.ids)) flash(`${b.ids.length} bill(s) deleted`);
         }}
       />
 

@@ -98,7 +98,7 @@ export default function LoginPage() {
       {/* Left brand panel */}
       <div className="hidden flex-1 flex-col justify-between bg-gradient-to-br from-blue-950 via-blue-800 to-sky-600 p-12 text-white lg:flex">
         <Link href="/" className="text-3xl font-extrabold">
-          Shopee<span className="text-orange-400">Fast</span>
+          KTM <span className="text-orange-400">Traders</span>
         </Link>
         <div>
           <h1 className="text-4xl font-extrabold leading-tight">
@@ -120,7 +120,7 @@ export default function LoginPage() {
       <div className="flex flex-1 items-center justify-center bg-slate-50 px-4 py-12">
         <div className="w-full max-w-md">
           <Link href="/" className="mb-8 block text-center text-3xl font-extrabold text-blue-800 lg:hidden">
-            Shopee<span className="text-orange-500">Fast</span>
+            KTM <span className="text-orange-500">Traders</span>
           </Link>
 
           <div className="rounded-2xl bg-white p-8 shadow-xl">

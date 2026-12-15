@@ -53,7 +53,7 @@ function ShellLayout({ children }: { children: React.ReactNode }) {
         >
           <div className="flex h-16 items-center px-6">
             <Link href="/dashboard" className="text-xl font-extrabold text-white">
-              Shopee<span className="text-orange-500">Fast</span>
+              KTM <span className="text-orange-500">Traders</span>
               <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-slate-400">ADMIN</span>
             </Link>
           </div>

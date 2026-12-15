@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { ALL_PRODUCTS_SLUG, NAV_LIMIT, type Collection } from "../../data/catalog";
 import { cloudinaryUrl } from "../../lib/images";
 import ImageUploader from "../_lib/ImageUploader";
@@ -9,6 +9,15 @@ import { slugify, useStore } from "../_lib/store";
 import { btn, Card, ConfirmDialog, EmptyState, Field, inputCls, Modal, PageHeader } from "../_lib/ui";
 
 const emptyForm: Collection = { slug: "", name: "", icon: "🗂️", description: "" };
+
+// Unsaved "Add Collection" draft. Kept only in the page's memory (not the database, not the
+// browser's storage): it survives closing the modal or moving between dashboard pages,
+// and is gone after a page refresh, or once the collection is added.
+type Draft = { form: Collection; slugTouched: boolean };
+let newCollectionDraft: Draft | null = null;
+
+const isBlank = (f: Collection) =>
+  !f.name.trim() && !f.slug.trim() && !f.description.trim() && !f.images?.length && !f.nameUr?.trim() && !f.descriptionUr?.trim();
 
 function CollectionsPageInner() {
   const { collections, products, saveCollection, deleteCollection, reorderCollections } = useStore();
@@ -22,6 +31,12 @@ function CollectionsPageInner() {
   const [toast, setToast] = useState("");
   const [uploading, setUploading] = useState(false);
   const [openedFromQuery, setOpenedFromQuery] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+
+  // While adding a new collection, remember the form as it is typed (see newCollectionDraft).
+  useEffect(() => {
+    if (editing === "") newCollectionDraft = isBlank(form) ? null : { form, slugTouched };
+  }, [editing, form, slugTouched]);
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -46,10 +61,20 @@ function CollectionsPageInner() {
   };
 
   const openNew = () => {
-    setForm(emptyForm);
-    setSlugTouched(false);
+    // Bring back what was typed before the modal was closed, if anything.
+    const draft = newCollectionDraft;
+    setForm(draft ? draft.form : emptyForm);
+    setSlugTouched(draft ? draft.slugTouched : false);
+    setDraftRestored(draft !== null);
     setErrors({});
     setEditing("");
+  };
+  const clearDraft = () => {
+    newCollectionDraft = null;
+    setForm(emptyForm);
+    setSlugTouched(false);
+    setDraftRestored(false);
+    setErrors({});
   };
   const openEdit = (c: Collection) => {
     setForm(c);
@@ -74,7 +99,9 @@ function CollectionsPageInner() {
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
-    saveCollection(
+    const isNew = editing === "";
+    const draft: Draft = { form, slugTouched };
+    void saveCollection(
       {
         ...form,
         name: form.name.trim(),
@@ -84,8 +111,12 @@ function CollectionsPageInner() {
         descriptionUr: form.descriptionUr?.trim() || undefined,
       },
       editing || undefined,
-    );
+    ).then((ok) => {
+      // Saving failed (e.g. no internet): keep what was typed, unless a new draft was started since.
+      if (!ok && isNew && newCollectionDraft === null) newCollectionDraft = draft;
+    });
     flash(editing ? "Collection updated" : "Collection added");
+    if (isNew) newCollectionDraft = null; // added: the next "Add Collection" starts empty
     close();
   };
 
@@ -207,6 +238,14 @@ function CollectionsPageInner() {
           </>
         }
       >
+        {editing === "" && draftRestored && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <span>Your unsaved collection details were brought back. They are not saved until you click &ldquo;Add Collection&rdquo;.</span>
+            <button type="button" onClick={clearDraft} className="font-semibold text-amber-900 underline hover:text-amber-700">
+              Clear form
+            </button>
+          </div>
+        )}
         <form id="collection-form" onSubmit={submit} className="space-y-4">
           <Field label="Name *" error={errors.name}>
             <input

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { formatPrice } from "../../data/catalog";
 import {
   ORDER_STATUSES,
@@ -12,6 +12,7 @@ import {
   type OrderInput,
   type OrderStatus,
 } from "../_lib/store";
+import { BulkBar, RowBox, SelectAllBox, useSelection } from "../_lib/bulk";
 import { btn, Card, ConfirmDialog, EmptyState, Field, inputCls, Modal, PageHeader, StatusBadge } from "../_lib/ui";
 
 type FormItem = { key: string; productSlug: string; name: string; qty: string; price: string };
@@ -29,8 +30,16 @@ type Form = {
 const today = () => new Date().toISOString().slice(0, 10);
 const newKey = () => `${Date.now()}-${Math.random()}`;
 
+// Unsaved "Create Order" draft. Kept only in the page's memory (not the database, not the
+// browser's storage): it survives closing the modal or moving between dashboard pages,
+// and is gone after a page refresh, or once the order is created.
+let newOrderDraft: Form | null = null;
+
+const isBlank = (f: Form) =>
+  !f.customer.trim() && !f.phone.trim() && !f.city.trim() && !f.address.trim() && !f.notes.trim() && f.items.length === 0;
+
 function OrdersPageInner() {
-  const { orders, products, createOrder, updateOrder, setOrderStatus, deleteOrder, generateBill } = useStore();
+  const { orders, products, createOrder, updateOrder, setOrderStatus, deleteOrder, deleteOrders, generateBill } = useStore();
   const params = useSearchParams();
 
   const [tab, setTab] = useState<OrderStatus | "All">("All");
@@ -42,8 +51,15 @@ function OrdersPageInner() {
   const [busy, setBusy] = useState(false);
   const [viewing, setViewing] = useState<Order | null>(null);
   const [toDelete, setToDelete] = useState<Order | null>(null);
+  const [bulkDelete, setBulkDelete] = useState<{ orders: Order[]; all: boolean } | null>(null);
   const [toast, setToast] = useState<{ msg: string; error?: boolean } | null>(null);
   const [openedFromQuery, setOpenedFromQuery] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+
+  // While creating a new order, remember the form as it is typed (see newOrderDraft).
+  useEffect(() => {
+    if (editing === "" && form) newOrderDraft = isBlank(form) ? null : form;
+  }, [editing, form]);
 
   const flash = (msg: string, error = false) => {
     setToast({ msg, error });
@@ -52,8 +68,13 @@ function OrdersPageInner() {
 
   const productBySlug = (slug: string) => products.find((p) => p.slug === slug);
 
+  const blankForm = (): Form => ({ customer: "", phone: "", city: "", address: "", notes: "", status: "Pending", date: today(), items: [] });
+
   const openNew = () => {
-    setForm({ customer: "", phone: "", city: "", address: "", notes: "", status: "Pending", date: today(), items: [] });
+    // Bring back what was typed before the modal was closed, if anything.
+    const draft = newOrderDraft;
+    setForm(draft ?? blankForm());
+    setDraftRestored(draft !== null);
     setFormError("");
     setPicker("");
     setEditing("");
@@ -72,6 +93,13 @@ function OrdersPageInner() {
     setFormError("");
     setPicker("");
     setEditing(o.id);
+  };
+  const clearDraft = () => {
+    newOrderDraft = null;
+    setForm(blankForm());
+    setDraftRestored(false);
+    setFormError("");
+    setPicker("");
   };
   const close = () => {
     setEditing(null);
@@ -130,7 +158,8 @@ function OrdersPageInner() {
     setBusy(true);
     const r = editing ? await updateOrder(editing, input) : await createOrder(input);
     setBusy(false);
-    if (!r.ok) return setFormError(r.error);
+    if (!r.ok) return setFormError(r.error); // not saved: the draft stays
+    if (!editing) newOrderDraft = null; // created: the next "Create Order" starts empty
     flash(editing ? `Order ${r.id} updated` : `Order ${r.id} created · bill ${r.billId} generated`);
     close();
   };
@@ -145,6 +174,7 @@ function OrdersPageInner() {
         o.phone.includes(q) ||
         o.items.some((i) => i.name.toLowerCase().includes(q))),
   );
+  const sel = useSelection(list.map((o) => o.id));
   const tabCount = (s: OrderStatus | "All") => (s === "All" ? orders.length : orders.filter((o) => o.status === s).length);
 
   return (
@@ -179,6 +209,16 @@ function OrdersPageInner() {
           />
         </div>
 
+        <BulkBar
+          selected={sel.selected.length}
+          total={list.length}
+          noun="orders"
+          filtered={list.length !== orders.length}
+          onDeleteSelected={() => setBulkDelete({ orders: list.filter((o) => sel.isSelected(o.id)), all: false })}
+          onDeleteAll={() => setBulkDelete({ orders: list, all: true })}
+          onClear={sel.clear}
+        />
+
         {list.length === 0 ? (
           <EmptyState icon="🧾" text="No orders found." />
         ) : (
@@ -186,6 +226,9 @@ function OrdersPageInner() {
             <table className="w-full min-w-[980px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
+                  <th className="w-10 py-3 pl-5">
+                    <SelectAllBox all={sel.allSelected} some={sel.someSelected} onChange={sel.toggleAll} />
+                  </th>
                   <th className="px-5 py-3">Order</th>
                   <th className="px-5 py-3">Date</th>
                   <th className="px-5 py-3">Customer</th>
@@ -198,7 +241,10 @@ function OrdersPageInner() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {list.map((o) => (
-                  <tr key={o.id} className="align-top hover:bg-slate-50">
+                  <tr key={o.id} className={`align-top ${sel.isSelected(o.id) ? "bg-blue-50/60" : "hover:bg-slate-50"}`}>
+                    <td className="py-3 pl-5">
+                      <RowBox checked={sel.isSelected(o.id)} onChange={() => sel.toggle(o.id)} label={`Select order ${o.id}`} />
+                    </td>
                     <td className="px-5 py-3">
                       <p className="font-semibold text-slate-900">{o.id}</p>
                       <span className={`mt-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold ${o.source === "website" ? "bg-green-100 text-green-800" : "bg-slate-100 text-slate-600"}`}>
@@ -333,6 +379,14 @@ function OrdersPageInner() {
       >
         {form && (
           <form id="order-form" onSubmit={submit} className="space-y-5">
+            {editing === "" && draftRestored && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <span>Your unsaved order details were brought back. They are not saved until you click &ldquo;Create Order &amp; Bill&rdquo;.</span>
+                <button type="button" onClick={clearDraft} className="font-semibold text-amber-900 underline hover:text-amber-700">
+                  Clear form
+                </button>
+              </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Customer name *">
                 <input className={inputCls} autoFocus value={form.customer} onChange={(e) => set("customer", e.target.value)} />
@@ -467,6 +521,36 @@ function OrdersPageInner() {
           if (!o) return;
           const r = await deleteOrder(o.id);
           flash(r.ok ? `Order ${o.id} deleted` : r.error, !r.ok);
+        }}
+      />
+
+      <ConfirmDialog
+        open={bulkDelete !== null}
+        title={bulkDelete?.all ? "Delete all orders?" : "Delete selected orders?"}
+        confirmLabel={`Delete ${bulkDelete?.orders.length ?? 0}`}
+        message={
+          bulkDelete && (
+            <>
+              {bulkDelete.all ? (
+                <>Delete <b>all {bulkDelete.orders.length}</b> orders{bulkDelete.orders.length !== orders.length ? " shown in this list" : ""}?</>
+              ) : (
+                <>Delete the <b>{bulkDelete.orders.length}</b> selected order(s)?</>
+              )}
+              {bulkDelete.orders.some((o) => o.billId) && <> Their bills will be deleted too.</>}
+              {bulkDelete.orders.some((o) => o.status !== "Cancelled") && <> Their products go back into stock.</>} This cannot be undone.
+            </>
+          )
+        }
+        onCancel={() => setBulkDelete(null)}
+        onConfirm={async () => {
+          const b = bulkDelete;
+          setBulkDelete(null);
+          if (!b) return;
+          sel.clear();
+          const r = await deleteOrders(b.orders.map((o) => o.id));
+          if (!r.ok) flash(r.error, true);
+          else if (r.failed.length) flash(`${r.deleted} deleted · could not delete: ${r.failed.join(", ")}`, true);
+          else flash(`${r.deleted} order(s) deleted`);
         }}
       />
 

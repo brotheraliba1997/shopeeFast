@@ -92,6 +92,7 @@ const BannerSchema = new Schema<Banner & { order: number }>(
     titleUr: String,
     subtitleUr: String,
     ctaUr: String,
+    imageOnly: Boolean,
     order: { type: Number, default: 0 },
   },
   opts,

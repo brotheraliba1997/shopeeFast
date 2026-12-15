@@ -45,6 +45,7 @@ export type Banner = {
   titleUr?: string; // Urdu (optional)
   subtitleUr?: string;
   ctaUr?: string;
+  imageOnly?: boolean; // show only the image: no text, button, icon or colour
 };
 
 export type Branch = { id: string; name: string; address: string; phone?: string; mapUrl?: string };

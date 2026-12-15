@@ -1,10 +1,11 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { discountPercent, formatPrice, productImages, type Product } from "../../data/catalog";
 import { cloudinaryUrl } from "../../lib/images";
 import type { ProductVideo } from "../../lib/videos";
+import { BulkBar, RowBox, SelectAllBox, useSelection } from "../_lib/bulk";
 import ImageUploader from "../_lib/ImageUploader";
 import VideoManager from "../_lib/VideoManager";
 import { slugify, useStore } from "../_lib/store";
@@ -44,8 +45,18 @@ const toForm = (p: Product): Form => ({
   descriptionUr: p.descriptionUr ?? "",
 });
 
+// Unsaved "Add Product" draft. Kept only in the page's memory (not the database, not the
+// browser's storage): it survives closing the modal or moving between dashboard pages,
+// and is gone after a page refresh, or once the product is added.
+type Draft = { form: Form; slugTouched: boolean };
+let newProductDraft: Draft | null = null;
+
+const isBlank = (f: Form) =>
+  !f.name.trim() && !f.slug.trim() && !f.price && !f.comparePrice && !f.minQty && !f.stock &&
+  !f.images.length && !f.videos.length && !f.description.trim() && !f.nameUr.trim() && !f.descriptionUr.trim();
+
 function ProductsPageInner() {
-  const { products, collections, saveProduct, deleteProduct } = useStore();
+  const { products, collections, saveProduct, deleteProduct, deleteProducts } = useStore();
   const params = useSearchParams();
 
   const [query, setQuery] = useState("");
@@ -55,22 +66,41 @@ function ProductsPageInner() {
   const [slugTouched, setSlugTouched] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
   const [toDelete, setToDelete] = useState<Product | null>(null);
+  const [bulkDelete, setBulkDelete] = useState<{ slugs: string[]; all: boolean } | null>(null);
   const [toast, setToast] = useState("");
   const [openedFromQuery, setOpenedFromQuery] = useState(false);
   const [imagesBusy, setImagesBusy] = useState(false);
   const [videosBusy, setVideosBusy] = useState(false);
   const uploading = imagesBusy || videosBusy;
+  const [draftRestored, setDraftRestored] = useState(false);
+
+  // While adding a new product, remember the form as it is typed (see newProductDraft).
+  useEffect(() => {
+    if (editing === "") newProductDraft = isBlank(form) ? null : { form, slugTouched };
+  }, [editing, form, slugTouched]);
 
   const flash = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(""), 2500);
   };
 
+  const freshForm = (): Form => ({ ...emptyForm, collection: collections[0]?.slug ?? "" });
+
   const openNew = () => {
-    setForm({ ...emptyForm, collection: collections[0]?.slug ?? "" });
-    setSlugTouched(false);
+    // Bring back what was typed before the modal was closed, if anything.
+    const draft = newProductDraft;
+    setForm(draft ? draft.form : freshForm());
+    setSlugTouched(draft ? draft.slugTouched : false);
+    setDraftRestored(draft !== null);
     setErrors({});
     setEditing("");
+  };
+  const clearDraft = () => {
+    newProductDraft = null;
+    setForm(freshForm());
+    setSlugTouched(false);
+    setDraftRestored(false);
+    setErrors({});
   };
   const openEdit = (p: Product) => {
     setForm(toForm(p));
@@ -109,7 +139,9 @@ function ProductsPageInner() {
     if (Object.keys(errs).length) return;
 
     const original = editing ? products.find((p) => p.slug === editing) : undefined;
-    saveProduct(
+    const isNew = editing === "";
+    const draft: Draft = { form, slugTouched };
+    void saveProduct(
       {
         ...original,
         slug: slugify(form.slug),
@@ -128,8 +160,12 @@ function ProductsPageInner() {
         descriptionUr: form.descriptionUr.trim() || undefined,
       },
       editing || undefined,
-    );
+    ).then((ok) => {
+      // Saving failed (e.g. no internet): keep what was typed, unless a new draft was started since.
+      if (!ok && isNew && newProductDraft === null) newProductDraft = draft;
+    });
     flash(editing ? "Product updated" : "Product added");
+    if (isNew) newProductDraft = null; // added: the next "Add Product" starts empty
     close();
   };
 
@@ -137,6 +173,7 @@ function ProductsPageInner() {
   const list = products.filter(
     (p) => (!filter || p.collections.includes(filter)) && (!q || p.name.toLowerCase().includes(q) || p.slug.includes(q)),
   );
+  const sel = useSelection(list.map((p) => p.slug));
   const collectionName = (slug?: string) => collections.find((c) => c.slug === slug)?.name ?? "—";
 
   return (
@@ -164,6 +201,16 @@ function ProductsPageInner() {
           </select>
         </div>
 
+        <BulkBar
+          selected={sel.selected.length}
+          total={list.length}
+          noun="products"
+          filtered={list.length !== products.length}
+          onDeleteSelected={() => setBulkDelete({ slugs: sel.selected, all: false })}
+          onDeleteAll={() => setBulkDelete({ slugs: list.map((p) => p.slug), all: true })}
+          onClear={sel.clear}
+        />
+
         {list.length === 0 ? (
           <EmptyState icon="📦" text="No products found." />
         ) : (
@@ -171,6 +218,9 @@ function ProductsPageInner() {
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
+                  <th className="w-10 py-3 pl-5">
+                    <SelectAllBox all={sel.allSelected} some={sel.someSelected} onChange={sel.toggleAll} />
+                  </th>
                   <th className="px-5 py-3">Product</th>
                   <th className="px-5 py-3">Collection</th>
                   <th className="px-5 py-3">Price</th>
@@ -181,7 +231,10 @@ function ProductsPageInner() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {list.map((p) => (
-                  <tr key={p.slug} className="hover:bg-slate-50">
+                  <tr key={p.slug} className={sel.isSelected(p.slug) ? "bg-blue-50/60" : "hover:bg-slate-50"}>
+                    <td className="py-3 pl-5">
+                      <RowBox checked={sel.isSelected(p.slug)} onChange={() => sel.toggle(p.slug)} label={`Select ${p.name}`} />
+                    </td>
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-3">
                         <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-blue-50 text-xl">
@@ -242,6 +295,14 @@ function ProductsPageInner() {
           </>
         }
       >
+        {editing === "" && draftRestored && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <span>Your unsaved product details were brought back. They are not saved until you click &ldquo;Add Product&rdquo;.</span>
+            <button type="button" onClick={clearDraft} className="font-semibold text-amber-900 underline hover:text-amber-700">
+              Clear form
+            </button>
+          </div>
+        )}
         <form id="product-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Field label="Product name *" error={errors.name}>
@@ -343,6 +404,30 @@ function ProductsPageInner() {
           if (toDelete) deleteProduct(toDelete.slug);
           setToDelete(null);
           flash("Product deleted");
+        }}
+      />
+
+      <ConfirmDialog
+        open={bulkDelete !== null}
+        title={bulkDelete?.all ? "Delete all products?" : "Delete selected products?"}
+        confirmLabel={`Delete ${bulkDelete?.slugs.length ?? 0}`}
+        message={
+          <>
+            {bulkDelete?.all ? (
+              <>Delete <b>all {bulkDelete.slugs.length}</b> products{bulkDelete.slugs.length !== products.length ? " shown in this list" : ""}?</>
+            ) : (
+              <>Delete the <b>{bulkDelete?.slugs.length}</b> selected product(s)?</>
+            )}{" "}
+            This cannot be undone.
+          </>
+        }
+        onCancel={() => setBulkDelete(null)}
+        onConfirm={async () => {
+          const b = bulkDelete;
+          setBulkDelete(null);
+          if (!b) return;
+          sel.clear();
+          if (await deleteProducts(b.slugs)) flash(`${b.slugs.length} product(s) deleted`);
         }}
       />
 
